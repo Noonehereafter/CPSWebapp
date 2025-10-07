@@ -1,0 +1,3013 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <base target="_top">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Công phát sinh</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <?!= include('Styles.css.html'); ?>
+  </head>
+  <body>
+
+    <!-- Thanh điều hướng -->
+    <header class="navbar">
+      <div class="app-title">🏭 Công Phát Sinh</div>
+      <nav class="nav-links">
+        <button data-view="nhaplieu" class="active">📝 Nhập liệu</button>
+        <button data-view="danhsach">📋 Danh sách</button>
+        <button data-view="duyet">✅ Duyệt</button>
+        <button data-view="admin">⚙️ Quản trị</button>
+      </nav>
+      <div class="user-info">
+        <span id="user-email">👤 Đang tải...</span>
+      </div>
+    </header>
+
+    <!-- Nội dung chính của ứng dụng -->
+    <main class="container fade-in-up">
+      <div id="main-content" class="slide-in-right">
+        <!-- Nội dung của các view sẽ được render ở đây bằng JavaScript -->
+        <div id="loading-content" style="text-align: center; padding: 40px;">
+          <h2>🏭 Công Phát Sinh</h2>
+          <p>Đang tải ứng dụng...</p>
+          <div class="loader" style="margin: 20px auto;"></div>
+        </div>
+        <!-- Fallback content -->
+        <div id="fallback-content" style="display: none;">
+          <h2>🏭 Công Phát Sinh</h2>
+          <p>Ứng dụng đang được khởi tạo...</p>
+          <div style="margin-top: 20px;">
+            <button onclick="location.reload()" class="btn-primary">Tải lại trang</button>
+            <button onclick="app.loadFallbackData()" class="btn-secondary">Sử dụng dữ liệu mẫu</button>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- Footer -->
+    <footer>
+        <p>&copy; <?= new Date().getFullYear() ?> | Phát triển bởi Jules AI cho Cụm nhà máy Biên Hòa</p>
+    </footer>
+
+    <!-- Loader Overlay -->
+    <div id="loader-overlay" class="loader-overlay hidden">
+      <div class="loader"></div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast"></div>
+
+    <!-- Modal (nếu cần) -->
+    <div id="app-modal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <span class="modal-title">Tiêu đề Modal</span>
+                <span class="close-button">&times;</span>
+            </div>
+            <div class="modal-body">
+                <!-- Nội dung modal -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Nạp JavaScript và khởi tạo ứng dụng -->
+    <script>
+      console.log('Index.html script starting...');
+      
+      // Đảm bảo giao diện hiển thị ngay lập tức
+      document.addEventListener('DOMContentLoaded', function() {
+        console.log('DOM loaded successfully');
+        // Không trì hoãn UI; khởi tạo sẽ chạy ngay sau khi script được tải
+      });
+      
+      // Test cơ bản - hiển thị nội dung ngay lập tức
+      try {
+        console.log('Main content updated successfully');
+      } catch (error) {
+        console.error('Error updating main content:', error);
+        document.body.innerHTML = '<h1>Lỗi JavaScript</h1><p>Không thể tải ứng dụng. Vui lòng kiểm tra console.</p>';
+      }
+      
+      // Khởi tạo ứng dụng với thông tin người dùng được truyền từ server
+      let user;
+      try {
+        user = <?= JSON.stringify(user) ?>;
+      console.log('User data:', user);
+      } catch (error) {
+        console.error('Error parsing user data:', error);
+        user = { email: 'test@example.com', name: 'Test User' };
+      }
+      
+      // Tạo app object trực tiếp trong Index.html
+      const app = {
+        state: {
+          currentUser: null,
+          catalogs: null,
+          currentView: 'nhaplieu',
+          records: [],
+          pagination: {},
+          headers: [],
+          sortColumn: null,
+          sortDirection: 'asc',
+          selectedRecords: [],
+          selectAll: false,
+          visibleColumns: [],
+          allColumns: [],
+          currentPage: 1,
+          pageSize: 10,
+          totalPages: 0
+        },
+
+        elements: {
+          loader: document.getElementById('loader-overlay'),
+          toast: document.getElementById('toast'),
+          mainContent: document.getElementById('main-content'),
+          navLinks: document.querySelector('.nav-links')
+        },
+
+        init: function(user) {
+          console.log('App.init called with user:', user);
+          this.state.currentUser = user;
+          this.setupEventListeners();
+
+          // Hiển thị ngay với dữ liệu cache nếu có để giảm thời gian loading
+          try {
+            const cached = sessionStorage.getItem('catalogs-cache');
+            if (cached) {
+              this.state.catalogs = JSON.parse(cached);
+              console.log('Loaded catalogs from cache');
+              this.renderView('nhaplieu');
+            } else {
+              // Fallback siêu nhẹ để có UI ngay lập tức
+          this.loadFallbackData();
+            }
+          } catch (e) {
+            console.warn('Cache parse error:', e);
+            this.loadFallbackData();
+          }
+
+          this.updateUserUI();
+          
+          // Tải dữ liệu thực ngay lập tức (không delay) và làm mới cache nền
+          this.loadCatalogs(true);
+
+          // Prefetch dữ liệu danh sách trong lúc rảnh để mở tab nhanh hơn
+          this.prefetchInIdle();
+        },
+
+        loadCatalogs: function(refreshCache = false) {
+          console.log('Loading catalogs from server...');
+          this.showLoader();
+          
+          // Thêm timeout để tránh loading vô hạn
+          const timeout = setTimeout(() => {
+            console.error('Timeout loading catalogs');
+            this.showToast('Timeout khi tải dữ liệu. Sử dụng dữ liệu mẫu.', 'error');
+            this.loadFallbackData();
+          }, 8000); // giảm timeout để fail-fast
+          
+          // Gọi server để lấy dữ liệu thực
+          google.script.run
+            .withSuccessHandler((response) => {
+              clearTimeout(timeout);
+              console.log('Server response:', response);
+              this.hideLoader();
+              
+              if (response && response.ok) {
+                this.state.catalogs = response.data;
+                console.log('Catalogs loaded successfully:', this.state.catalogs);
+                // Lưu cache để lần mở sau hiển thị tức thì
+                try {
+                  sessionStorage.setItem('catalogs-cache', JSON.stringify(this.state.catalogs));
+                } catch (_) {}
+                // Nếu hiện đang hiển thị fallback/cache, làm tươi UI nhẹ nhàng
+                this.renderView('nhaplieu');
+              } else {
+                console.error('Server error:', response ? response.error : 'No response');
+                this.showToast('Lỗi tải dữ liệu: ' + (response ? response.error : 'Không có phản hồi từ server'), 'error');
+                // Fallback với dữ liệu giả
+                this.loadFallbackData();
+              }
+            })
+            .withFailureHandler((error) => {
+              clearTimeout(timeout);
+              console.error('Failed to load catalogs:', error);
+              this.hideLoader();
+              this.showToast('Lỗi kết nối server: ' + (error.message || error), 'error');
+              // Fallback với dữ liệu giả
+              this.loadFallbackData();
+            })
+            .getCatalogs();
+        },
+
+        loadFallbackData: function() {
+          console.log('Loading fallback data...');
+          this.state.catalogs = {
+            xuong: [['Xưởng A'], ['Xưởng B']],
+            khauTheoXuong: [['Xưởng A', 'Khâu 1'], ['Xưởng A', 'Khâu 2']],
+            maDonVi: [['Xưởng A', 'Khâu 1', 'CODE1', 'MDV1']],
+            loaiCong: [['Bốc xếp'], ['Lắp ráp']],
+            pricebook: [['Bốc xếp', 50000], ['Lắp ráp', 75000]],
+            khachHang: [['Khách hàng A'], ['Khách hàng B']]
+          };
+          this.hideLoader();
+          this.renderView('nhaplieu');
+        },
+
+        // Prefetch helpers
+        prefetchInIdle: function() {
+          const run = () => this.prefetchRecords();
+          if (window.requestIdleCallback) {
+            try { window.requestIdleCallback(run, { timeout: 1500 }); } catch (_) { setTimeout(run, 0); }
+          } else {
+            setTimeout(run, 0);
+          }
+        },
+
+        prefetchRecords: function() {
+          // Tránh gọi nhiều lần trong cùng phiên
+          if (this._prefetching) return;
+          this._prefetching = true;
+          const cacheTTLms = 5 * 60 * 1000; // 5 phút
+          try {
+            const cached = JSON.parse(sessionStorage.getItem('records-cache') || 'null');
+            if (cached && Date.now() - (cached.ts || 0) < cacheTTLms) {
+              this._prefetching = false;
+              return; // cache còn hạn
+            }
+          } catch (_) {}
+
+          this.getRecords({}, 1, 10)
+            .then(result => {
+              try {
+                sessionStorage.setItem('records-cache', JSON.stringify({ ts: Date.now(), records: result.records, pagination: result.pagination }));
+              } catch (_) {}
+            })
+            .catch(() => {})
+            .finally(() => { this._prefetching = false; });
+        },
+
+        showLoader: function() {
+          if (this.elements.loader) {
+            this.elements.loader.classList.remove('hidden');
+          }
+        },
+
+        hideLoader: function() {
+          if (this.elements.loader) {
+            this.elements.loader.classList.add('hidden');
+          }
+        },
+
+        showToast: function(message, type = 'info', duration = 3000) {
+          if (this.elements.toast) {
+            this.elements.toast.textContent = message;
+            this.elements.toast.className = 'show ' + type;
+            
+            // Thêm nút đóng cho thông báo lỗi
+            if (type === 'error') {
+              this.elements.toast.innerHTML = `
+                <span>${message}</span>
+                <button onclick="this.parentElement.className=''" style="
+                  background: none; 
+                  border: none; 
+                  color: white; 
+                  font-size: 18px; 
+                  cursor: pointer; 
+                  margin-left: 10px;
+                  float: right;
+                ">&times;</button>
+              `;
+            }
+            
+            // Auto hide sau duration
+            if (duration > 0) {
+              setTimeout(() => {
+                this.elements.toast.className = '';
+              }, duration);
+            }
+          }
+        },
+
+        testServerConnection: function() {
+          console.log('Testing server connection...');
+          this.showToast('Đang test kết nối server...', 'info');
+          
+          google.script.run
+            .withSuccessHandler((response) => {
+              console.log('Test connection response:', response);
+              this.showToast('Kết nối server thành công!', 'success');
+            })
+            .withFailureHandler((error) => {
+              console.error('Test connection failed:', error);
+              this.showToast('Lỗi kết nối server: ' + error.message, 'error');
+            })
+            .getCatalogs();
+        },
+
+        testSheetConnection: function() {
+          console.log('Testing sheet connection...');
+          this.showToast('Đang test kết nối sheet...', 'info');
+          
+          google.script.run
+            .withSuccessHandler((response) => {
+              console.log('Test sheet response:', response);
+              if (response && response.ok) {
+                this.showAlert(
+                  `Kết nối sheet thành công!\n\n` +
+                  `Headers: ${response.data.tongHopHeaders.join(', ')}\n` +
+                  `Số xưởng: ${response.data.xuongData.length}`,
+                  'Test Sheet'
+                );
+              } else {
+                this.showAlert('Lỗi kết nối sheet: ' + (response ? response.error : 'Không xác định'), 'Lỗi');
+              }
+            })
+            .withFailureHandler((error) => {
+              console.error('Test sheet failed:', error);
+              this.showAlert('Lỗi kết nối sheet: ' + error.message, 'Lỗi');
+            })
+            .testSheetConnection();
+        },
+
+        testDataMapping: function() {
+          console.log('Testing data mapping...');
+          this.showToast('Đang test mapping dữ liệu...', 'info');
+          
+          google.script.run
+            .withSuccessHandler((response) => {
+              console.log('Test mapping response:', response);
+              if (response && response.ok) {
+                this.showAlert(
+                  `Test mapping thành công!\n\n` +
+                  `Headers: ${response.data.headers.join(', ')}\n` +
+                  `Test Data: ${JSON.stringify(response.data.testData, null, 2)}\n` +
+                  `Mapped Data: ${response.data.mappedData.join(', ')}`,
+                  'Test Mapping'
+                );
+              } else {
+                this.showAlert('Lỗi test mapping: ' + (response ? response.error : 'Không xác định'), 'Lỗi');
+              }
+            })
+            .withFailureHandler((error) => {
+              console.error('Test mapping failed:', error);
+              this.showAlert('Lỗi test mapping: ' + error.message, 'Lỗi');
+            })
+            .testDataMapping();
+        },
+
+        getRecords: function(filters, page, pageSize) {
+          return new Promise((resolve, reject) => {
+            google.script.run
+              .withSuccessHandler(response => {
+                if (response.ok) {
+                  resolve(response.data);
+                } else {
+                  reject(response.error);
+                }
+              })
+              .withFailureHandler(error => {
+                reject(error.message);
+              })
+              .getRecords(filters, page, pageSize);
+          });
+        },
+
+        showConfirmDialog: function(message, onConfirm, onCancel) {
+          const confirmed = confirm(message);
+          if (confirmed && typeof onConfirm === 'function') {
+            onConfirm();
+          } else if (!confirmed && typeof onCancel === 'function') {
+            onCancel();
+          }
+          return confirmed;
+        },
+
+        showAlert: function(message, title = 'Thông báo') {
+          alert(`${title}\n\n${message}`);
+        },
+
+        updateUserUI: function() {
+          document.getElementById('user-email').textContent = this.state.currentUser.email;
+        },
+
+        setupEventListeners: function() {
+          this.elements.navLinks.addEventListener('click', (e) => {
+            if (e.target.tagName === 'BUTTON') {
+              const viewName = e.target.getAttribute('data-view');
+              if (viewName) {
+                this.renderView(viewName);
+              }
+            }
+          });
+
+          // Modal close button event listener
+          const closeButton = document.querySelector('.close-button');
+          if (closeButton) {
+            closeButton.addEventListener('click', () => {
+              this.closeModal();
+            });
+          }
+
+          // Close modal when clicking outside
+          const modal = document.getElementById('app-modal');
+          if (modal) {
+            modal.addEventListener('click', (e) => {
+              if (e.target === modal) {
+                this.closeModal();
+              }
+            });
+          }
+        },
+
+        renderView: function(viewName) {
+          console.log('Rendering view:', viewName);
+          this.state.currentView = viewName;
+
+          // Cập nhật trạng thái active cho nút nav
+          this.elements.navLinks.querySelectorAll('button').forEach(btn => {
+            btn.classList.remove('active');
+          });
+          const activeButton = this.elements.navLinks.querySelector(`[data-view="${viewName}"]`);
+          if (activeButton) activeButton.classList.add('active');
+
+          // Tạo nội dung HTML cho view
+          let html = '';
+          try {
+            switch (viewName) {
+              case 'nhaplieu':
+                html = this.views.nhapLieu();
+                break;
+              case 'danhsach':
+                html = this.views.danhSach();
+                this.fetchRecords(); // Tải dữ liệu cho trang danh sách
+                break;
+              case 'duyet':
+                html = this.views.duyet();
+                break;
+              case 'admin':
+                html = this.views.admin();
+                break;
+              default:
+                html = `<p>Trang không tồn tại.</p>`;
+            }
+          } catch (error) {
+            console.error('Error generating view:', error);
+            html = '<p>Lỗi khi tạo view: ' + error.message + '</p>';
+          }
+
+          console.log('Generated HTML:', html);
+          this.elements.mainContent.innerHTML = html;
+          
+          // Gắn event listeners cho form sau khi render
+          if (viewName === 'nhaplieu') {
+            this.setupNhapLieuListeners();
+          } else if (viewName === 'danhsach') {
+            this.setupDanhSachListeners();
+          }
+        },
+
+        setupNhapLieuListeners: function() {
+          const form = document.getElementById('form-nhaplieu');
+          if (!form) return;
+
+          const xuongSelect = document.getElementById('xuong');
+          const khauChuyenSelect = document.getElementById('khauChuyen');
+          const loaiCongSelect = document.getElementById('loaiCong');
+          const soLaoDongInput = document.getElementById('soLaoDong');
+          const soCongLDInput = document.getElementById('soCongLD');
+          
+          // Các trường khấu trừ
+          const xuongBiKhauTruSelect = document.getElementById('xuongBiKhauTru');
+          const khauChuyenBiKhauTruSelect = document.getElementById('khauChuyenBiKhauTru');
+
+          // Khi chọn Xưởng -> Cập nhật dropdown Khâu/Chuyền
+          if (xuongSelect) {
+            xuongSelect.addEventListener('change', () => {
+              const selectedXuong = xuongSelect.value;
+              let khauChuyenOptions = '';
+              
+              if (this.state.catalogs && this.state.catalogs.khauTheoXuong) {
+                khauChuyenOptions = this.state.catalogs.khauTheoXuong
+                  .filter(row => row[0] === selectedXuong)
+                  .map(row => `<option value="${row[1]}">${row[1]}</option>`)
+                  .join('');
+              }
+
+              if (khauChuyenSelect) {
+                khauChuyenSelect.innerHTML = `<option value="">-- Chọn khâu/chuyền --</option>${khauChuyenOptions}`;
+                khauChuyenSelect.disabled = !selectedXuong;
+                this.updateMaDonVi();
+              }
+            });
+          }
+
+          // Khi chọn Khâu/Chuyền -> Tự điền Code và Mã đơn vị
+          if (khauChuyenSelect) {
+            khauChuyenSelect.addEventListener('change', () => {
+              this.updateMaDonVi();
+            });
+          }
+
+          // Khi thay đổi các giá trị tính toán
+          if (loaiCongSelect) {
+            loaiCongSelect.addEventListener('change', () => {
+              console.log('Loại công thay đổi:', loaiCongSelect.value);
+              this.updateCalculatedFields();
+            });
+          }
+          if (soLaoDongInput) {
+            soLaoDongInput.addEventListener('input', () => {
+              console.log('Số lao động thay đổi:', soLaoDongInput.value);
+              this.updateCalculatedFields();
+            });
+          }
+          if (soCongLDInput) {
+            soCongLDInput.addEventListener('input', () => {
+              console.log('Số công/LĐ thay đổi:', soCongLDInput.value);
+              this.updateCalculatedFields();
+            });
+          }
+
+          // Real-time validation và nhập liệu nhanh cho ngày
+          const ngayInput = document.getElementById('ngay');
+          if (ngayInput) {
+            ngayInput.addEventListener('blur', () => this.validateDateField(ngayInput));
+            ngayInput.addEventListener('input', () => this.handleDateInput(ngayInput));
+          }
+
+          const congViecPhatSinhInput = document.getElementById('congViecPhatSinh');
+          if (congViecPhatSinhInput) {
+            congViecPhatSinhInput.addEventListener('input', () => this.validateWorkDescription(congViecPhatSinhInput));
+          }
+
+          // Phân bổ khách hàng là dropdown, không cần validation email
+          const phanBoKhachHangSelect = document.getElementById('phanBoKhachHang');
+          if (phanBoKhachHangSelect) {
+            // Không cần validation đặc biệt cho dropdown
+          }
+
+          // Xử lý các trường khấu trừ
+          if (xuongBiKhauTruSelect) {
+            xuongBiKhauTruSelect.addEventListener('change', () => {
+              const selectedXuong = xuongBiKhauTruSelect.value;
+              this.updateKhauChuyenBiKhauTru(selectedXuong);
+            });
+          }
+          
+          if (khauChuyenBiKhauTruSelect) {
+            khauChuyenBiKhauTruSelect.addEventListener('change', () => {
+              const selectedKhauChuyen = khauChuyenBiKhauTruSelect.value;
+              this.updateMaDonViBiKhauTru(selectedKhauChuyen);
+            });
+          }
+
+          // Xử lý checkbox CPS có khấu trừ
+          const coKhauTruCheckbox = document.getElementById('coKhauTru');
+          if (coKhauTruCheckbox) {
+            coKhauTruCheckbox.addEventListener('change', () => {
+              const isChecked = coKhauTruCheckbox.checked;
+              const khauTruFields = [
+                'xuongBiKhauTru',
+                'khauChuyenBiKhauTru', 
+                'maDonViBiKhauTru'
+              ];
+              
+              khauTruFields.forEach(fieldId => {
+                const field = document.getElementById(fieldId);
+                if (field) {
+                  if (isChecked) {
+                    // Nếu có khấu trừ, bắt buộc nhập
+                    field.setAttribute('required', 'required');
+                    field.style.opacity = '1';
+                    field.disabled = false;
+                  } else {
+                    // Nếu không có khấu trừ, không bắt buộc
+                    field.removeAttribute('required');
+                    field.value = '';
+                    field.style.opacity = '0.6';
+                    field.disabled = true;
+                  }
+                }
+              });
+            });
+          }
+
+          // Khi bấm nút Lưu
+          const saveBtn = document.getElementById('btn-save');
+          if (saveBtn) {
+            saveBtn.addEventListener('click', () => this.saveRecord());
+          }
+
+          // Khi bấm nút Lưu & In
+          const savePrintBtn = document.getElementById('btn-save-print');
+          if (savePrintBtn) {
+            savePrintBtn.addEventListener('click', () => this.saveAndPrint());
+          }
+
+          // Khi bấm nút Copy dòng trên
+          const copyBtn = document.getElementById('btn-copy');
+          if (copyBtn) {
+            copyBtn.addEventListener('click', () => this.copyPreviousRow());
+          }
+
+          // Khi bấm nút Thêm nhiều dòng
+          const addMultipleBtn = document.getElementById('btn-add-multiple');
+          if (addMultipleBtn) {
+            addMultipleBtn.addEventListener('click', () => this.addMultipleRows());
+          }
+
+          // Khi bấm nút Reset form
+          const resetBtn = document.getElementById('btn-reset');
+          if (resetBtn) {
+            resetBtn.addEventListener('click', () => this.resetForm());
+          }
+        },
+
+        updateMaDonVi: function() {
+          const selectedXuong = document.getElementById('xuong')?.value;
+          const selectedKhau = document.getElementById('khauChuyen')?.value;
+          const codeInput = document.getElementById('code');
+          const maDonViInput = document.getElementById('maDonVi');
+
+          if (!this.state.catalogs || !this.state.catalogs.maDonVi) {
+            if (codeInput) codeInput.value = '';
+            if (maDonViInput) maDonViInput.value = '';
+            return;
+          }
+
+          const match = this.state.catalogs.maDonVi.find(row => row[0] === selectedXuong && row[1] === selectedKhau);
+
+          if (match) {
+            if (codeInput) codeInput.value = match[2]; // Code
+            if (maDonViInput) maDonViInput.value = match[3]; // MaDonVi
+          } else {
+            if (codeInput) codeInput.value = '';
+            if (maDonViInput) maDonViInput.value = '';
+          }
+        },
+
+        updateKhauChuyenBiKhauTru: function(selectedXuong) {
+          const khauChuyenBiKhauTruSelect = document.getElementById('khauChuyenBiKhauTru');
+          if (!khauChuyenBiKhauTruSelect || !this.state.catalogs || !this.state.catalogs.khauTheoXuong) return;
+
+          // Xóa tất cả options cũ
+          khauChuyenBiKhauTruSelect.innerHTML = '<option value="">-- Chọn khâu/chuyền bị khấu trừ --</option>';
+
+          if (selectedXuong) {
+            // Lọc khâu/chuyền theo xưởng được chọn
+            const filteredKhau = this.state.catalogs.khauTheoXuong.filter(item => item[0] === selectedXuong);
+            
+            filteredKhau.forEach(item => {
+              const option = document.createElement('option');
+              option.value = item[1];
+              option.textContent = item[1];
+              khauChuyenBiKhauTruSelect.appendChild(option);
+            });
+          }
+        },
+
+        updateMaDonViBiKhauTru: function(selectedKhauChuyen) {
+          const selectedXuong = document.getElementById('xuongBiKhauTru')?.value;
+          const maDonViBiKhauTruInput = document.getElementById('maDonViBiKhauTru');
+
+          if (selectedXuong && selectedKhauChuyen && this.state.catalogs && this.state.catalogs.maDonVi) {
+            const maDonViData = this.state.catalogs.maDonVi.find(item => 
+              item[0] === selectedXuong && item[1] === selectedKhauChuyen
+            );
+            
+            if (maDonViData && maDonViBiKhauTruInput) {
+              maDonViBiKhauTruInput.value = maDonViData[3] || '';
+            } else if (maDonViBiKhauTruInput) {
+              maDonViBiKhauTruInput.value = '';
+            }
+          } else if (maDonViBiKhauTruInput) {
+            maDonViBiKhauTruInput.value = '';
+          }
+        },
+
+        updateCalculatedFields: function() {
+          const soLaoDong = parseFloat(document.getElementById('soLaoDong')?.value) || 0;
+          const soCongLD = parseFloat(document.getElementById('soCongLD')?.value) || 0;
+          const selectedLoaiCong = document.getElementById('loaiCong')?.value;
+
+          // Tính Tổng công = Số lao động × Số công/LĐ
+          const tongCong = soLaoDong * soCongLD;
+          const tongCongInput = document.getElementById('tongCong');
+          if (tongCongInput) {
+            tongCongInput.value = this.roundToTwoDecimals(tongCong);
+            console.log(`Tính Tổng công: ${soLaoDong} × ${soCongLD} = ${tongCong}`);
+          }
+
+          // Tìm đơn giá từ Pricebook
+          let donGia = 0;
+          if (selectedLoaiCong && this.state.catalogs && this.state.catalogs.pricebook) {
+            const priceMatch = this.state.catalogs.pricebook.find(row => row[0] === selectedLoaiCong);
+            if (priceMatch) {
+              donGia = parseFloat(priceMatch[1]) || 0;
+              console.log(`Tìm đơn giá cho "${selectedLoaiCong}": ${donGia}`);
+            } else {
+              console.warn(`Không tìm thấy đơn giá cho loại công: ${selectedLoaiCong}`);
+            }
+          }
+          
+          const donGiaInput = document.getElementById('donGia');
+          if (donGiaInput) {
+            donGiaInput.value = this.roundToTwoDecimals(donGia);
+          }
+
+          // Tính Quỹ lương = Tổng công × Đơn giá
+          const quyLuong = tongCong * donGia;
+          const quyLuongInput = document.getElementById('quyLuong');
+          if (quyLuongInput) {
+            quyLuongInput.value = this.roundToTwoDecimals(quyLuong);
+            console.log(`Tính Quỹ lương: ${tongCong} × ${donGia} = ${quyLuong}`);
+          }
+        },
+
+        roundToTwoDecimals: function(number) {
+          return Math.round((number + Number.EPSILON) * 100) / 100;
+        },
+
+        testCalculations: function() {
+          console.log('=== TEST TÍNH TOÁN TỰ ĐỘNG ===');
+          
+          // Test case 1: Tính toán cơ bản
+          console.log('Test case 1: Tính toán cơ bản');
+          const soLaoDong = 2;
+          const soCongLD = 3.5;
+          const tongCong = soLaoDong * soCongLD;
+          const donGia = 250000;
+          const quyLuong = tongCong * donGia;
+          
+          console.log(`Số lao động: ${soLaoDong}`);
+          console.log(`Số công/LĐ: ${soCongLD}`);
+          console.log(`Tổng công: ${soLaoDong} × ${soCongLD} = ${tongCong}`);
+          console.log(`Đơn giá: ${donGia}`);
+          console.log(`Quỹ lương: ${tongCong} × ${donGia} = ${quyLuong}`);
+          console.log(`Quỹ lương làm tròn: ${this.roundToTwoDecimals(quyLuong)}`);
+          
+          // Test case 2: Làm tròn
+          console.log('\nTest case 2: Làm tròn');
+          const testNumbers = [1.234, 1.235, 1.236, 1.999, 2.001];
+          testNumbers.forEach(num => {
+            console.log(`${num} → ${this.roundToTwoDecimals(num)}`);
+          });
+          
+          // Test case 3: Giá trị 0
+          console.log('\nTest case 3: Giá trị 0');
+          console.log(`0 × 0 = ${this.roundToTwoDecimals(0 * 0)}`);
+          console.log(`0 × 250000 = ${this.roundToTwoDecimals(0 * 250000)}`);
+          
+          this.showToast('Test tính toán hoàn thành. Xem console để kiểm tra kết quả.', 'success');
+        },
+
+        saveAndPrint: function() {
+          // Lưu dữ liệu trước rồi in ngay sau khi lưu thành công
+          const self = this;
+          this.saveRecord()
+            ?.then(({ response, recordData }) => {
+              const printable = self.mapFormRecordToPrintable(recordData, response?.data || {});
+              self.openPrintDialog([printable]);
+            })
+            .catch(err => {
+              console.error('Save & Print failed:', err);
+          });
+        },
+
+        copyPreviousRow: function() {
+          // TODO: Implement copy from previous row
+          this.showToast('Chức năng copy dòng trên sẽ được triển khai trong phiên bản tiếp theo', 'info');
+        },
+
+        addMultipleRows: function() {
+          // TODO: Implement multiple rows input
+          this.showToast('Chức năng thêm nhiều dòng sẽ được triển khai trong phiên bản tiếp theo', 'info');
+        },
+
+        resetForm: function() {
+          const confirmed = this.showConfirmDialog(
+            'Bạn có chắc chắn muốn xóa tất cả dữ liệu trong form?\n\nThao tác này không thể hoàn tác.',
+            'Xác nhận reset form'
+          );
+          
+          if (confirmed) {
+            const form = document.getElementById('form-nhaplieu');
+            if (form) {
+              form.reset();
+              // Reset các trường disabled
+              document.getElementById('tongCong').value = '';
+              document.getElementById('donGia').value = '';
+              document.getElementById('quyLuong').value = '';
+              document.getElementById('maDonVi').value = '';
+              document.getElementById('maDonViBiKhauTru').value = '';
+              document.getElementById('code').value = '';
+              
+              this.showToast('Form đã được reset thành công', 'success');
+            }
+          }
+        },
+
+        openPrintDialog: function() {
+          // TODO: Implement print A5 dialog
+          this.showToast('Chức năng in A5 sẽ được triển khai trong phiên bản tiếp theo', 'info');
+        },
+
+        validateDate: function(dateString) {
+          if (!dateString) return false;
+          
+          // Kiểm tra định dạng dd/MM/yyyy
+          const dateRegex = /^(\d{2})\/(\d{2})\/(\d{4})$/;
+          const match = dateString.match(dateRegex);
+          
+          if (!match) return false;
+          
+          const day = parseInt(match[1], 10);
+          const month = parseInt(match[2], 10);
+          const year = parseInt(match[3], 10);
+          
+          // Kiểm tra phạm vi hợp lệ
+          if (day < 1 || day > 31) return false;
+          if (month < 1 || month > 12) return false;
+          if (year < 1900 || year > 2100) return false;
+          
+          // Kiểm tra ngày tháng có tồn tại không
+          const date = new Date(year, month - 1, day);
+          return date.getDate() === day && 
+                 date.getMonth() === month - 1 && 
+                 date.getFullYear() === year;
+        },
+
+        handleDateInput: function(input) {
+          const value = input.value;
+          
+          // Kiểm tra nếu là nhập liệu nhanh (8 chữ số: ddMMyyyy)
+          if (value.length === 8 && /^\d{8}$/.test(value)) {
+            const day = value.substring(0, 2);
+            const month = value.substring(2, 4);
+            const year = value.substring(4, 8);
+            
+            // Kiểm tra tính hợp lệ của ngày
+            const dayNum = parseInt(day, 10);
+            const monthNum = parseInt(month, 10);
+            const yearNum = parseInt(year, 10);
+            
+            if (dayNum >= 1 && dayNum <= 31 && monthNum >= 1 && monthNum <= 12 && yearNum >= 1900 && yearNum <= 2100) {
+              // Chuyển đổi sang định dạng YYYY-MM-DD cho input type="date"
+              const formattedDate = `${year}-${month}-${day}`;
+              input.value = formattedDate;
+              
+              // Kiểm tra ngày có tồn tại không
+              const testDate = new Date(yearNum, monthNum - 1, dayNum);
+              if (testDate.getDate() === dayNum && testDate.getMonth() === monthNum - 1 && testDate.getFullYear() === yearNum) {
+                this.clearFieldError(input);
+                input.style.borderColor = '#4caf50';
+              } else {
+                this.showFieldError(input, 'Ngày không tồn tại');
+                input.style.borderColor = '#f44336';
+              }
+            } else {
+              this.showFieldError(input, 'Định dạng không đúng. Ví dụ: 24122025');
+              input.style.borderColor = '#f44336';
+            }
+          }
+        },
+
+        validateEmail: function(email) {
+          if (!email) return true; // Cho phép trống
+          
+          const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+          return emailRegex.test(email);
+        },
+
+        validateDateField: function(input) {
+          if (!input.value) return;
+          
+          // Kiểm tra input type="date" (định dạng YYYY-MM-DD)
+          const dateValue = new Date(input.value);
+          if (isNaN(dateValue.getTime())) {
+            input.style.borderColor = '#f44336';
+            this.showFieldError(input, 'Ngày không hợp lệ');
+          } else {
+            input.style.borderColor = '#4caf50';
+            this.clearFieldError(input);
+          }
+        },
+
+        validateWorkDescription: function(input) {
+          if (!input.value) {
+            this.clearFieldError(input);
+            return;
+          }
+          
+          if (input.value.trim().length < 10) {
+            input.style.borderColor = '#f44336';
+            this.showFieldError(input, `Cần ít nhất 10 ký tự (hiện tại: ${input.value.trim().length})`);
+          } else {
+            input.style.borderColor = '#4caf50';
+            this.clearFieldError(input);
+          }
+        },
+
+        validateEmailField: function(input) {
+          if (!input.value) {
+            this.clearFieldError(input);
+            return;
+          }
+          
+          if (!this.validateEmail(input.value)) {
+            input.style.borderColor = '#f44336';
+            this.showFieldError(input, 'Định dạng email không đúng');
+          } else {
+            input.style.borderColor = '#4caf50';
+            this.clearFieldError(input);
+          }
+        },
+
+        showFieldError: function(input, message) {
+          // Xóa error cũ
+          const existingError = input.parentNode.querySelector('.field-error');
+          if (existingError) {
+            existingError.remove();
+          }
+          
+          // Thêm error mới
+          const errorDiv = document.createElement('div');
+          errorDiv.className = 'field-error';
+          errorDiv.style.color = '#f44336';
+          errorDiv.style.fontSize = '12px';
+          errorDiv.style.marginTop = '4px';
+          errorDiv.textContent = message;
+          
+          input.parentNode.appendChild(errorDiv);
+        },
+
+        clearFieldError: function(input) {
+          const existingError = input.parentNode.querySelector('.field-error');
+          if (existingError) {
+            existingError.remove();
+          }
+          input.style.borderColor = '';
+        },
+
+        saveRecord: async function() {
+          const form = document.getElementById('form-nhaplieu');
+          if (!form) return;
+
+          // Validation ngày (input type="date" sử dụng định dạng YYYY-MM-DD)
+          const ngayInput = document.getElementById('ngay');
+          if (ngayInput && ngayInput.value) {
+            // Input type="date" đã có validation built-in, chỉ cần kiểm tra có giá trị
+            const dateValue = new Date(ngayInput.value);
+            if (isNaN(dateValue.getTime())) {
+              this.showAlert(
+                'Ngày không hợp lệ.\n\nVui lòng chọn ngày từ datepicker hoặc nhập nhanh: 24122025',
+                'Lỗi định dạng ngày'
+              );
+              ngayInput.focus();
+              return;
+            }
+          }
+
+          // Validation số dương
+          const soLaoDongInput = document.getElementById('soLaoDong');
+          const soCongLDInput = document.getElementById('soCongLD');
+          
+          if (soLaoDongInput && (parseFloat(soLaoDongInput.value) <= 0 || !soLaoDongInput.value)) {
+            this.showAlert(
+              'Số lao động phải là số dương lớn hơn 0.',
+              'Lỗi số lao động'
+            );
+            soLaoDongInput.focus();
+            return;
+          }
+
+          if (soCongLDInput && (parseFloat(soCongLDInput.value) <= 0 || !soCongLDInput.value)) {
+            this.showAlert(
+              'Số công/LĐ phải là số dương lớn hơn 0.',
+              'Lỗi số công/LĐ'
+            );
+            soCongLDInput.focus();
+            return;
+          }
+
+          // Validation Công việc phát sinh ít nhất 10 ký tự
+          const congViecPhatSinhInput = document.getElementById('congViecPhatSinh');
+          if (congViecPhatSinhInput && congViecPhatSinhInput.value.trim().length < 10) {
+            this.showAlert(
+              'Công việc phát sinh phải có ít nhất 10 ký tự.\n\nVui lòng nhập mô tả chi tiết hơn.',
+              'Lỗi mô tả công việc'
+            );
+            congViecPhatSinhInput.focus();
+            return;
+          }
+
+          // Phân bổ khách hàng là dropdown, không cần validation email
+
+          // Kiểm tra validation trước khi gọi server
+          if (!form.checkValidity()) {
+            this.showToast('Vui lòng điền đầy đủ các trường bắt buộc (*).', 'error', 5000);
+            form.reportValidity();
+            return;
+          }
+
+          // Kiểm tra trường Diễn giải cụ thể
+          const dienGiaiInput = document.getElementById('dienGiai');
+          if (dienGiaiInput && !dienGiaiInput.value.trim()) {
+            this.showAlert(
+              'Trường "Diễn giải" là bắt buộc.\n\nVui lòng nhập diễn giải trước khi lưu.',
+              'Thiếu thông tin bắt buộc'
+            );
+            dienGiaiInput.focus();
+            return;
+          }
+
+          // Kiểm tra checkbox CPS có khấu trừ
+          const coKhauTruCheckbox = document.getElementById('coKhauTru');
+          if (!coKhauTruCheckbox.checked) {
+            const proceed = await this.showModalAlert({
+              title: '⚠️ CẢNH BÁO',
+              message: 'Bạn chưa đánh dấu "CPS CÓ KHẤU TRỪ".\n\nNếu phiếu này thực sự có khấu trừ, vui lòng tích chọn checkbox.\n\nBạn có muốn tiếp tục lưu không?',
+              type: 'warning',
+              confirmText: 'Tiếp tục lưu',
+              cancelText: 'Quay lại'
+            });
+            if (!proceed) {
+              coKhauTruCheckbox.focus();
+              return;
+            }
+          }
+
+          // Nếu không có khấu trừ, xóa validation cho các trường khấu trừ
+          if (!coKhauTruCheckbox.checked) {
+            const khauTruFields = [
+              'xuongBiKhauTru',
+              'khauChuyenBiKhauTru', 
+              'maDonViBiKhauTru'
+            ];
+            
+            khauTruFields.forEach(fieldId => {
+              const field = document.getElementById(fieldId);
+              if (field) {
+                field.removeAttribute('required');
+                field.value = ''; // Xóa giá trị nếu có
+              }
+            });
+          }
+
+          const formData = new FormData(form);
+          const recordData = {};
+          for (let [key, value] of formData.entries()) {
+            const input = form.elements[key];
+            if (input && input.type === 'number') {
+              recordData[key] = value ? parseFloat(value) : null;
+            } else {
+              recordData[key] = value;
+            }
+          }
+
+          // Thêm các trường tính toán
+          recordData.tongCong = parseFloat(document.getElementById('tongCong')?.value) || 0;
+          recordData.donGia = parseFloat(document.getElementById('donGia')?.value) || 0;
+          recordData.quyLuong = parseFloat(document.getElementById('quyLuong')?.value) || 0;
+          recordData.code = document.getElementById('code')?.value || '';
+          recordData.maDonVi = document.getElementById('maDonVi')?.value || '';
+          
+          // Xử lý checkbox khấu trừ
+          recordData.khauTru = coKhauTruCheckbox.checked ? 'Có' : 'Không';
+
+          console.log('Saving record:', recordData);
+          console.log('Available fields:', Object.keys(recordData));
+          console.log('Field values:', Object.entries(recordData));
+          
+          // Xác nhận trước khi lưu
+          const confirmed = this.showConfirmDialog(
+            'Bạn có chắc chắn muốn lưu phiếu công phát sinh này?\n\n' +
+            `- Xưởng: ${recordData.xuong}\n` +
+            `- Khâu/Chuyền: ${recordData.khauChuyen}\n` +
+            `- Loại công: ${recordData.loaiCong}\n` +
+            `- Số lao động: ${recordData.soLaoDong}\n` +
+            `- Tổng công: ${recordData.tongCong}\n` +
+            `- Quỹ lương: ${recordData.quyLuong?.toLocaleString('vi-VN')} VNĐ`
+          );
+          
+          if (!confirmed) {
+            return;
+          }
+          
+          this.showLoader();
+
+          // Trả về Promise để có thể xử lý tiếp (ví dụ: in) sau khi lưu thành công
+          return new Promise((resolve, reject) => {
+          google.script.run
+            .withSuccessHandler((response) => {
+              console.log('Save response:', response);
+              this.hideLoader(); // Đảm bảo ẩn loader
+              
+              if (response && response.ok) {
+                this.showToast(`Tạo phiếu thành công! Số phiếu: ${response.data.soPhieu}`, 'success', 5000);
+                form.reset();
+                // Reset dropdowns
+                const khauChuyenSelect = document.getElementById('khauChuyen');
+                if (khauChuyenSelect) {
+                  khauChuyenSelect.innerHTML = '<option value="">-- Chọn xưởng trước --</option>';
+                  khauChuyenSelect.disabled = true;
+                }
+                  resolve({ response, recordData });
+              } else {
+                  const errMsg = `Lỗi khi lưu: ${response ? response.error : 'Không xác định'}`;
+                  this.showToast(errMsg, 'error', 5000);
+                  reject(new Error(errMsg));
+              }
+            })
+            .withFailureHandler((error) => {
+              console.error('Save failed:', error);
+              this.hideLoader(); // Đảm bảo ẩn loader
+              this.showToast(`Lỗi kết nối server: ${error.message || error}`, 'error', 5000);
+                reject(error);
+            })
+            .createRecord(recordData);
+          });
+        },
+
+        // Ánh xạ dữ liệu form sang bản ghi hiển thị để in
+        mapFormRecordToPrintable: function(recordData, serverData = {}) {
+          const rawDate = document.getElementById('ngay')?.value || '';
+          let ngayFormatted = '';
+          if (rawDate) {
+            const d = new Date(rawDate);
+            if (!isNaN(d.getTime())) {
+              const dd = String(d.getDate()).padStart(2, '0');
+              const mm = String(d.getMonth() + 1).padStart(2, '0');
+              const yyyy = d.getFullYear();
+              ngayFormatted = `${dd}/${mm}/${yyyy}`;
+            }
+          }
+
+          return {
+            'Số phiếu': serverData.soPhieu || recordData.soPhieu || '',
+            'Ngày': ngayFormatted,
+            'Xưởng': recordData.xuong || '',
+            'Khâu/Chuyền': recordData.khauChuyen || '',
+            'Loại công': recordData.loaiCong || '',
+            'Số lao động': recordData.soLaoDong || '',
+            'Số công/LĐ': recordData.soCongLD || '',
+            'Tổng công': recordData.tongCong || '',
+            'Đơn giá': recordData.donGia || '',
+            'Quỹ lương': recordData.quyLuong || '',
+            'Phân bổ khách hàng': recordData.phanBoKhachHang || recordData.phanBoKhachHangSelect || '',
+            'Công việc phát sinh': recordData.congViecPhatSinh || '',
+            'Diễn giải': recordData.dienGiai || '',
+            'Xưởng bị khấu trừ': recordData.xuongBiKhauTru || '',
+            'Khâu/Chuyền bị khấu trừ': recordData.khauChuyenBiKhauTru || '',
+            'Khấu trừ': recordData.khauTru || ''
+          };
+        },
+
+        /**
+         * Lấy danh sách bản ghi từ server
+         */
+        fetchRecords: function(filters = {}, page = 1) {
+            // Hiển thị tức thì từ cache nếu có
+            try {
+                const cached = JSON.parse(sessionStorage.getItem('records-cache') || 'null');
+                if (cached && Array.isArray(cached.records)) {
+                    this.state.records = cached.records;
+                    this.state.pagination = cached.pagination || {};
+                    if (!this.state.headers?.length && cached.headers) {
+                        this.state.headers = cached.headers;
+                    }
+                    this.initializeColumnSelector();
+                    this.renderRecordsTable();
+                    this.renderPagination();
+                }
+            } catch (_) {}
+
+            this.showLoader();
+            this.getRecords(filters, page, 10)
+                .then(result => {
+                    this.state.records = result.records;
+                    this.state.pagination = result.pagination;
+                    this.state.headers = result.headers;
+                    
+                    // Áp dụng sắp xếp mặc định nếu chưa có
+                    if (!this.state.sortColumn) {
+                        this.setDefaultSort();
+                    }
+                    
+                    // Áp dụng sắp xếp hiện tại
+                    if (this.state.sortColumn) {
+                        this.state.records = this.sortData(this.state.records, this.state.sortColumn, this.state.sortDirection);
+                    }
+                    
+                    // Khởi tạo column selector
+                    this.initializeColumnSelector();
+                    
+                    // Refresh cache
+                    try {
+                        sessionStorage.setItem('records-cache', JSON.stringify({ ts: Date.now(), records: result.records, headers: result.headers, pagination: result.pagination }));
+                    } catch (_) {}
+                    
+                    this.renderRecordsTable();
+                    this.renderPagination();
+                })
+                .catch(err => this.showToast(`Lỗi tải danh sách: ${err}`, 'error'))
+                .finally(() => this.hideLoader());
+        },
+
+        /**
+         * Thiết lập event listeners cho trang danh sách
+         */
+        setupDanhSachListeners: function() {
+            // Tìm kiếm real-time với debounce
+            const searchInput = document.getElementById('search-input');
+            if (searchInput) {
+                let searchTimeout;
+                searchInput.addEventListener('input', (e) => {
+                    clearTimeout(searchTimeout);
+                    searchTimeout = setTimeout(() => {
+                        this.performSearch(e.target.value);
+                    }, 50);
+                });
+            }
+
+            // Populate filter dropdowns
+            this.populateFilterDropdowns();
+        },
+
+        /**
+         * Thiết lập sắp xếp mặc định
+         */
+        setDefaultSort: function() {
+            // Tìm cột ngày để sắp xếp mặc định
+            const dateColumns = ['Ngày', 'ThoiDiemTao', 'ThoiDiemSua'];
+            const defaultColumn = dateColumns.find(col => this.state.headers.includes(col));
+            
+            if (defaultColumn) {
+                this.state.sortColumn = defaultColumn;
+                this.state.sortDirection = 'desc'; // Mới nhất trước
+                console.log(`Default sort: ${defaultColumn} (${this.state.sortDirection})`);
+            }
+        },
+
+        /**
+         * Thực hiện tìm kiếm
+         */
+        performSearch: function(searchTerm) {
+            const filters = this.getCurrentFilters();
+            if (searchTerm.trim()) {
+                filters.search = searchTerm.trim();
+            } else {
+                delete filters.search;
+            }
+            // Clear selection khi tìm kiếm
+            this.clearSelection();
+            this.fetchRecords(filters, 1);
+        },
+
+        /**
+         * Lấy bộ lọc hiện tại
+         */
+        getCurrentFilters: function() {
+            const filters = {};
+            
+            const xuongFilter = document.getElementById('filter-xuong');
+            if (xuongFilter && xuongFilter.value) {
+                filters.xuong = xuongFilter.value;
+            }
+            
+            const loaiCongFilter = document.getElementById('filter-loaiCong');
+            if (loaiCongFilter && loaiCongFilter.value) {
+                filters.loaiCong = loaiCongFilter.value;
+            }
+            
+            const trangThaiFilter = document.getElementById('filter-trangThai');
+            if (trangThaiFilter && trangThaiFilter.value) {
+                filters.trangThai = trangThaiFilter.value;
+            }
+            
+            return filters;
+        },
+
+        /**
+         * Áp dụng bộ lọc
+         */
+        applyFilters: function() {
+            const filters = this.getCurrentFilters();
+            // Clear selection khi áp dụng bộ lọc
+            this.clearSelection();
+            this.fetchRecords(filters, 1);
+        },
+
+        /**
+         * Xóa tất cả bộ lọc
+         */
+        clearFilters: function() {
+            // Reset filter dropdowns
+            const filterSelects = document.querySelectorAll('.filter-select');
+            filterSelects.forEach(select => {
+                select.value = '';
+            });
+            
+            // Clear search input
+            const searchInput = document.getElementById('search-input');
+            if (searchInput) {
+                searchInput.value = '';
+            }
+            
+            // Clear selection khi xóa bộ lọc
+            this.clearSelection();
+            
+            // Reload data without filters
+            this.fetchRecords({}, 1);
+        },
+
+        /**
+         * Xóa tìm kiếm
+         */
+        clearSearch: function() {
+            const searchInput = document.getElementById('search-input');
+            if (searchInput) {
+                searchInput.value = '';
+            }
+            this.performSearch('');
+        },
+
+        /**
+         * Populate filter dropdowns với dữ liệu từ catalogs
+         */
+        populateFilterDropdowns: function() {
+            if (!this.state.catalogs) return;
+            
+            // Populate xưởng dropdown
+            const xuongSelect = document.getElementById('filter-xuong');
+            if (xuongSelect && this.state.catalogs.xuong) {
+                const xuongOptions = this.state.catalogs.xuong.map(x => 
+                    `<option value="${x[0]}">${x[0]}</option>`
+                ).join('');
+                xuongSelect.innerHTML = '<option value="">-- Tất cả xưởng --</option>' + xuongOptions;
+            }
+            
+            // Populate loại công dropdown
+            const loaiCongSelect = document.getElementById('filter-loaiCong');
+            if (loaiCongSelect && this.state.catalogs.loaiCong) {
+                const loaiCongOptions = this.state.catalogs.loaiCong.map(lc => 
+                    `<option value="${lc[0]}">${lc[0]}</option>`
+                ).join('');
+                loaiCongSelect.innerHTML = '<option value="">-- Tất cả loại công --</option>' + loaiCongOptions;
+            }
+        },
+
+        /**
+         * Hiển thị dữ liệu lên bảng
+         */
+        renderRecordsTable: function() {
+            const table = document.getElementById('records-table');
+            if (!table) return;
+
+            const thead = table.querySelector('thead');
+            const tbody = table.querySelector('tbody');
+
+            // Render header với sắp xếp và checkbox
+            thead.innerHTML = `<tr>
+                <th class="checkbox-header">
+                    <input type="checkbox" id="select-all" ${this.state.selectAll ? 'checked' : ''} onchange="app.toggleSelectAll()">
+                </th>
+                ${this.state.visibleColumns.map(h => {
+                    const isSorted = this.state.sortColumn === h;
+                    const sortIcon = isSorted ? (this.state.sortDirection === 'asc' ? ' ↑' : ' ↓') : '';
+                    return `<th onclick="app.sortByColumn('${h}')" class="sortable-header ${isSorted ? 'sorted' : ''}">${h}${sortIcon}</th>`;
+                }).join('')}
+            </tr>`;
+
+            // Render body với checkbox
+            tbody.innerHTML = this.state.records.map((record, index) => {
+                const isSelected = this.state.selectedRecords.includes(index);
+                return `<tr class="${isSelected ? 'selected-row' : ''}">
+                    <td class="checkbox-cell">
+                        <input type="checkbox" ${isSelected ? 'checked' : ''} onchange="app.toggleRowSelection(${index})">
+                    </td>
+                    ${this.state.visibleColumns.map(h => `<td>${record[h] || ''}</td>`).join('')}
+                </tr>`;
+            }).join('');
+        },
+
+        /**
+         * Sắp xếp theo cột
+         */
+        sortByColumn: function(columnName) {
+            // Toggle direction nếu cùng cột, ngược lại set asc
+            if (this.state.sortColumn === columnName) {
+                this.state.sortDirection = this.state.sortDirection === 'asc' ? 'desc' : 'asc';
+            } else {
+                this.state.sortColumn = columnName;
+                this.state.sortDirection = 'asc';
+            }
+            
+            // Áp dụng sắp xếp ngay lập tức
+            if (this.state.records && this.state.records.length > 0) {
+                this.state.records = this.sortData(this.state.records, this.state.sortColumn, this.state.sortDirection);
+            }
+            
+            // Re-render table với sắp xếp mới
+            this.renderRecordsTable();
+            
+            // Log để debug
+            console.log(`Sorting by ${columnName} (${this.state.sortDirection})`);
+            console.log('Sorted records:', this.state.records.slice(0, 3)); // Log 3 records đầu
+        },
+
+        /**
+         * Sắp xếp dữ liệu theo cột và hướng
+         */
+        sortData: function(data, column, direction) {
+            console.log(`Sorting ${data.length} records by ${column} (${direction})`);
+            
+            return data.sort((a, b) => {
+                let aVal = a[column];
+                let bVal = b[column];
+                
+                // Handle null/undefined values
+                if (aVal === null || aVal === undefined) aVal = '';
+                if (bVal === null || bVal === undefined) bVal = '';
+                
+                // Convert to string for comparison
+                aVal = aVal.toString().trim();
+                bVal = bVal.toString().trim();
+                
+                console.log(`Comparing: "${aVal}" vs "${bVal}"`);
+                
+                // Handle numbers (including formatted numbers like "24,990,000")
+                const aNum = this.parseNumber(aVal);
+                const bNum = this.parseNumber(bVal);
+                
+                if (aNum !== null && bNum !== null) {
+                    console.log(`Numbers: ${aNum} vs ${bNum}`);
+                    return direction === 'asc' ? aNum - bNum : bNum - aNum;
+                }
+                
+                // Handle dates (dd/MM/yyyy format)
+                if (this.isDateString(aVal) && this.isDateString(bVal)) {
+                    const aDate = this.parseDate(aVal);
+                    const bDate = this.parseDate(bVal);
+                    console.log(`Dates: ${aDate} vs ${bDate}`);
+                    return direction === 'asc' ? aDate - bDate : bDate - aDate;
+                }
+                
+                // Handle strings (case-insensitive)
+                const result = aVal.toLowerCase().localeCompare(bVal.toLowerCase());
+                return direction === 'asc' ? result : -result;
+            });
+        },
+
+        /**
+         * Parse number from string (handles formatted numbers)
+         */
+        parseNumber: function(str) {
+            if (typeof str !== 'string') return null;
+            // Remove commas and try to parse
+            const cleaned = str.replace(/,/g, '');
+            const num = parseFloat(cleaned);
+            return isNaN(num) ? null : num;
+        },
+
+        /**
+         * Parse date from dd/MM/yyyy format
+         */
+        parseDate: function(str) {
+            if (!this.isDateString(str)) return null;
+            const parts = str.split('/');
+            if (parts.length !== 3) return null;
+            // Create date: year, month-1, day
+            return new Date(parts[2], parts[1] - 1, parts[0]);
+        },
+
+        /**
+         * Kiểm tra xem string có phải là date không
+         */
+        isDateString: function(str) {
+            if (typeof str !== 'string') return false;
+            // Check for dd/MM/yyyy format
+            return /^\d{2}\/\d{2}\/\d{4}$/.test(str);
+        },
+
+        /**
+         * Toggle select all checkbox
+         */
+        toggleSelectAll: function() {
+            const selectAllCheckbox = document.getElementById('select-all');
+            this.state.selectAll = selectAllCheckbox.checked;
+            
+            if (this.state.selectAll) {
+                // Select all records
+                this.state.selectedRecords = this.state.records.map((_, index) => index);
+            } else {
+                // Deselect all records
+                this.state.selectedRecords = [];
+            }
+            
+            this.renderRecordsTable();
+            this.updateBulkActions();
+            console.log(`Select all: ${this.state.selectAll}, Selected: ${this.state.selectedRecords.length}`);
+        },
+
+        /**
+         * Toggle individual row selection
+         */
+        toggleRowSelection: function(index) {
+            const isSelected = this.state.selectedRecords.includes(index);
+            
+            if (isSelected) {
+                // Remove from selection
+                this.state.selectedRecords = this.state.selectedRecords.filter(i => i !== index);
+            } else {
+                // Add to selection
+                this.state.selectedRecords.push(index);
+            }
+            
+            // Update select all checkbox
+            this.state.selectAll = this.state.selectedRecords.length === this.state.records.length;
+            
+            this.renderRecordsTable();
+            this.updateBulkActions();
+            console.log(`Row ${index} ${isSelected ? 'deselected' : 'selected'}, Total: ${this.state.selectedRecords.length}`);
+        },
+
+        /**
+         * Update bulk actions visibility and state
+         */
+        updateBulkActions: function() {
+            const bulkActionsDiv = document.getElementById('bulk-actions');
+            if (!bulkActionsDiv) return;
+            
+            const selectedCount = this.state.selectedRecords.length;
+            
+            if (selectedCount > 0) {
+                bulkActionsDiv.style.display = 'block';
+                bulkActionsDiv.innerHTML = `
+                    <div class="bulk-actions-bar">
+                        <span class="selected-count">Đã chọn ${selectedCount} bản ghi</span>
+                        <div class="bulk-actions-buttons">
+                            <button onclick="app.bulkPrint()" class="btn-light">🖨️ In</button>
+                            <button onclick="app.bulkExport()" class="btn-secondary">📊 Xuất Excel</button>
+                            <button onclick="app.bulkApprove()" class="btn-success">✅ Duyệt</button>
+                            <button onclick="app.bulkReject()" class="btn-danger">❌ Từ chối</button>
+                            <button onclick="app.clearSelection()" class="btn-warning">🗑️ Bỏ chọn</button>
+                        </div>
+                    </div>
+                `;
+            } else {
+                bulkActionsDiv.style.display = 'none';
+            }
+        },
+
+        /**
+         * Clear all selections
+         */
+        clearSelection: function() {
+            this.state.selectedRecords = [];
+            this.state.selectAll = false;
+            this.renderRecordsTable();
+            this.updateBulkActions();
+        },
+
+        /**
+         * Get selected records data
+         */
+        getSelectedRecordsData: function() {
+            return this.state.selectedRecords.map(index => this.state.records[index]);
+        },
+
+        /**
+         * Initialize column selector
+         */
+        initializeColumnSelector: function() {
+            if (this.state.headers.length === 0) return;
+            
+            // Set all columns as available - maintain original order from sheet
+            this.state.allColumns = [...this.state.headers];
+            
+            // Set default visible columns - maintain original order from sheet
+            this.state.visibleColumns = [...this.state.headers];
+            
+            this.renderColumnSelector();
+        },
+
+        /**
+         * Render column selector checkboxes
+         */
+        renderColumnSelector: function() {
+            const container = document.getElementById('column-checkboxes');
+            if (!container) return;
+            
+            // Render checkboxes in the same order as headers from sheet
+            container.innerHTML = this.state.allColumns.map((column, index) => {
+                const isVisible = this.state.visibleColumns.includes(column);
+                return `
+                    <div class="column-checkbox-item" data-order="${index}">
+                        <input type="checkbox" id="col-${column}" ${isVisible ? 'checked' : ''} onchange="app.toggleColumn('${column}')">
+                        <label for="col-${column}">${column}</label>
+                    </div>
+                `;
+            }).join('');
+        },
+
+        /**
+         * Toggle column visibility
+         */
+        toggleColumn: function(column) {
+            const isVisible = this.state.visibleColumns.includes(column);
+            if (isVisible) {
+                this.state.visibleColumns = this.state.visibleColumns.filter(col => col !== column);
+            } else {
+                this.state.visibleColumns.push(column);
+            }
+        },
+
+        /**
+         * Select all columns
+         */
+        selectAllColumns: function() {
+            this.state.visibleColumns = [...this.state.allColumns];
+            this.renderColumnSelector();
+        },
+
+        /**
+         * Deselect all columns
+         */
+        deselectAllColumns: function() {
+            this.state.visibleColumns = [];
+            this.renderColumnSelector();
+        },
+
+        /**
+         * Apply column selection
+         */
+        applyColumnSelection: function() {
+            this.renderRecordsTable();
+            this.showToast(`Đã áp dụng ${this.state.visibleColumns.length} cột hiển thị`, 'success');
+        },
+
+        /**
+         * Toggle column selector visibility
+         */
+        toggleColumnSelector: function() {
+            const selector = document.getElementById('column-selector');
+            const toggleText = document.getElementById('toggle-text');
+            
+            if (selector.style.display === 'none') {
+                selector.style.display = 'block';
+                toggleText.textContent = 'Ẩn tùy chỉnh cột';
+            } else {
+                selector.style.display = 'none';
+                toggleText.textContent = 'Hiện tùy chỉnh cột';
+            }
+        },
+
+        /**
+         * Render pagination controls
+         */
+        renderPagination: function() {
+            const container = document.getElementById('pagination');
+            if (!container) return;
+            
+            const { currentPage, totalPages, totalRecords } = this.state.pagination;
+            const startRecord = (currentPage - 1) * this.state.pageSize + 1;
+            const endRecord = Math.min(currentPage * this.state.pageSize, totalRecords);
+            
+            let paginationHTML = `
+                <div class="pagination-info">
+                    Hiển thị ${startRecord}-${endRecord} trong tổng số ${totalRecords} bản ghi
+                </div>
+                <div class="pagination-controls">
+                    <button class="pagination-btn" onclick="app.goToPage(1)" ${currentPage === 1 ? 'disabled' : ''}>
+                        Đầu
+                    </button>
+                    <button class="pagination-btn" onclick="app.goToPage(${currentPage - 1})" ${currentPage === 1 ? 'disabled' : ''}>
+                        Trước
+                    </button>
+            `;
+            
+            // Hiển thị các trang
+            const startPage = Math.max(1, currentPage - 2);
+            const endPage = Math.min(totalPages, currentPage + 2);
+            
+            for (let i = startPage; i <= endPage; i++) {
+                paginationHTML += `
+                    <button class="pagination-btn ${i === currentPage ? 'active' : ''}" onclick="app.goToPage(${i})">
+                        ${i}
+                    </button>
+                `;
+            }
+            
+            paginationHTML += `
+                    <button class="pagination-btn" onclick="app.goToPage(${currentPage + 1})" ${currentPage === totalPages ? 'disabled' : ''}>
+                        Sau
+                    </button>
+                    <button class="pagination-btn" onclick="app.goToPage(${totalPages})" ${currentPage === totalPages ? 'disabled' : ''}>
+                        Cuối
+                    </button>
+                    <span style="margin: 0 10px;">Trang:</span>
+                    <input type="number" class="pagination-page-input" 
+                           value="${currentPage}" 
+                           min="1" 
+                           max="${totalPages}"
+                           onchange="app.goToPage(this.value)">
+                </div>
+            `;
+            
+            container.innerHTML = paginationHTML;
+        },
+
+        /**
+         * Go to specific page
+         */
+        goToPage: function(page) {
+            const pageNum = parseInt(page);
+            if (pageNum < 1 || pageNum > this.state.pagination.totalPages) return;
+            
+            this.state.currentPage = pageNum;
+            this.fetchRecords(this.getCurrentFilters(), pageNum);
+        },
+
+        /**
+         * Bulk print selected records
+         */
+        bulkPrint: function() {
+            const selectedData = this.getSelectedRecordsData();
+            if (selectedData.length === 0) {
+                this.showToast('Vui lòng chọn ít nhất một bản ghi để in', 'warning');
+                return;
+            }
+            
+            this.showConfirmDialog(
+                `Bạn có chắc muốn in ${selectedData.length} phiếu?`,
+                () => {
+                    this.showToast(`Đang chuẩn bị in ${selectedData.length} phiếu...`, 'info');
+                    this.openPrintDialog(selectedData);
+                },
+                () => console.log('Bulk print cancelled')
+            );
+        },
+
+        /**
+         * Mở dialog in với dữ liệu đã chọn
+         */
+        openPrintDialog: function(records) {
+            // Hiển thị dialog lựa chọn cột in
+            this.showPrintColumnSelector(records);
+        },
+
+        /**
+         * Hiển thị dialog lựa chọn cột khi in
+         */
+        showPrintColumnSelector: function(records) {
+            const modal = document.getElementById('app-modal');
+            const modalContent = modal.querySelector('.modal-content');
+            const modalHeader = modal.querySelector('.modal-header');
+            const modalBody = modal.querySelector('.modal-body');
+            
+            // Tạo danh sách cột mặc định cho in (theo tích xanh trong ảnh)
+            const defaultPrintColumns = [
+                'Số phiếu', 'Ngày', 'Xưởng', 'Khâu/Chuyền', 'Loại công',
+                'Số lao động', 'Số công/LĐ', 'Tổng công', 'Đơn giá', 'Quỹ lương',
+                'Công việc phát sinh', 'Diễn giải', 'Phân bổ khách hàng', 'Khấu trừ',
+                'Xưởng bị khấu trừ', 'Khâu/Chuyền bị khấu trừ'
+            ];
+            
+            // Nếu có dữ liệu records truyền vào (từ form), lấy keys từ record để bảo đảm có mặt đủ cột
+            let availableColumns = defaultPrintColumns;
+            if (Array.isArray(records) && records.length > 0) {
+                const recordKeys = Object.keys(records[0] || {});
+                availableColumns = defaultPrintColumns.filter(col => recordKeys.includes(col));
+                // Phòng trường hợp records chưa đủ keys, vẫn fallback default
+                if (availableColumns.length === 0) availableColumns = defaultPrintColumns;
+            } else if (this.state && this.state.headers) {
+                availableColumns = defaultPrintColumns.filter(col => this.state.headers.includes(col));
+            }
+            
+            modalHeader.innerHTML = `
+                <span class="modal-title">Chọn cột in</span>
+                <span class="close-button">&times;</span>
+            `;
+            
+            modalBody.innerHTML = `
+                <div class="print-column-selector">
+                    <div class="print-column-header">
+                        <span class="print-column-title">Chọn cột cần in:</span>
+                        <div class="print-column-actions">
+                            <button onclick="app.selectAllPrintColumns()" class="btn-light btn-sm">Chọn tất cả</button>
+                            <button onclick="app.deselectAllPrintColumns()" class="btn-light btn-sm">Bỏ chọn tất cả</button>
+                        </div>
+                    </div>
+                    <div id="print-column-checkboxes" class="print-column-checkboxes">
+                        ${availableColumns.map((column, index) => `
+                            <div class="print-column-checkbox-item" data-order="${index}">
+                                <input type="checkbox" id="print-col-${column}" checked onchange="app.togglePrintColumn('${column}')">
+                                <label for="print-col-${column}">${column}</label>
+                            </div>
+                        `).join('')}
+                    </div>
+                    <div class="print-options">
+                        <div class="print-option-group">
+                            <label class="print-option-label">
+                                <input type="checkbox" id="print-with-header" checked>
+                                <span>In tiêu đề cột</span>
+                            </label>
+                        </div>
+                        <div class="print-option-group">
+                            <label class="print-option-label">
+                                <input type="checkbox" id="print-with-borders" checked>
+                                <span>In đường viền</span>
+                            </label>
+                        </div>
+                        <div class="print-option-group">
+                            <label class="print-option-label">
+                                <input type="checkbox" id="print-with-colors" checked>
+                                <span>In màu sắc</span>
+                            </label>
+                        </div>
+                    </div>
+                    <div class="print-column-footer">
+                        <button onclick="app.confirmPrintWithColumns(${JSON.stringify(records).replace(/"/g, '&quot;')})" class="btn-primary">
+                            In
+                        </button>
+                        <button onclick="app.closeModal()" class="btn-light">Hủy</button>
+                    </div>
+                </div>
+            `;
+            
+            // Lưu danh sách cột được chọn
+            this.state.selectedPrintColumns = [...availableColumns];
+            
+            modal.style.display = 'block';
+        },
+
+        /**
+         * Chọn tất cả cột in
+         */
+        selectAllPrintColumns: function() {
+            const checkboxes = document.querySelectorAll('#print-column-checkboxes input[type="checkbox"]');
+            checkboxes.forEach(checkbox => {
+                checkbox.checked = true;
+            });
+            this.state.selectedPrintColumns = Array.from(checkboxes).map(cb => cb.id.replace('print-col-', ''));
+        },
+
+        /**
+         * Bỏ chọn tất cả cột in
+         */
+        deselectAllPrintColumns: function() {
+            const checkboxes = document.querySelectorAll('#print-column-checkboxes input[type="checkbox"]');
+            checkboxes.forEach(checkbox => {
+                checkbox.checked = false;
+            });
+            this.state.selectedPrintColumns = [];
+        },
+
+        /**
+         * Toggle cột in
+         */
+        togglePrintColumn: function(column) {
+            const isSelected = this.state.selectedPrintColumns.includes(column);
+            if (isSelected) {
+                this.state.selectedPrintColumns = this.state.selectedPrintColumns.filter(col => col !== column);
+            } else {
+                this.state.selectedPrintColumns.push(column);
+            }
+        },
+
+        /**
+         * Xác nhận in với cột đã chọn
+         */
+        confirmPrintWithColumns: function(records) {
+            if (this.state.selectedPrintColumns.length === 0) {
+                this.showToast('Vui lòng chọn ít nhất một cột để in', 'warning');
+                return;
+            }
+            
+            this.closeModal();
+            this.printWithColumns(records, this.state.selectedPrintColumns);
+        },
+
+        /**
+         * In với cột đã chọn
+         */
+        printWithColumns: function(records, selectedColumns) {
+            // Lấy các tùy chọn in
+            const withHeader = document.getElementById('print-with-header')?.checked || false;
+            const withBorders = document.getElementById('print-with-borders')?.checked || false;
+            const withColors = document.getElementById('print-with-colors')?.checked || false;
+            
+            // Lưu dữ liệu vào sessionStorage
+            const printData = {
+                records: records,
+                headers: selectedColumns,
+                printType: 'bulk',
+                printOptions: {
+                    withHeader: withHeader,
+                    withBorders: withBorders,
+                    withColors: withColors
+                },
+                timestamp: new Date().getTime()
+            };
+            
+            // Lưu vào sessionStorage
+            sessionStorage.setItem('printData', JSON.stringify(printData));
+            
+            // Tạo nội dung in trực tiếp thay vì mở popup
+            this.createPrintContent(records, selectedColumns, printData);
+        },
+
+        /**
+         * Tạo nội dung in trực tiếp
+         */
+        createPrintContent: function(records, selectedColumns, printData) {
+            console.log('Creating print content for', records.length, 'records');
+            
+            // Tạo nội dung HTML cho in sử dụng layout từ Formin.html
+            let printContent = `
+                <!DOCTYPE html>
+                <html lang="vi">
+                <head>
+                    <meta charset="UTF-8">
+                    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+                    <title>Phiếu Công Phát Sinh</title>
+                    <style>
+                        /* CSS cho môi trường web, hiển thị trang A5 trên nền xám */
+                        body {
+                            background-color: #e0e0e0;
+                            font-family: 'Times New Roman', Times, serif;
+                            display: flex;
+                            justify-content: center;
+                            align-items: flex-start;
+                            margin: 0;
+                            padding: 10px 0;
+                            min-height: 100vh;
+                            box-sizing: border-box;
+                        }
+
+                        /* Định dạng khổ giấy A5 Landscape */
+                        .a5-page-landscape {
+                            width: 100%;
+                            max-width: 210mm;
+                            padding: 4mm 8mm;
+                            border: 1px #d3d3d3 solid;
+                            background: white;
+                            box-shadow: 0 0 5px rgba(0, 0, 0, 0.1);
+                            box-sizing: border-box;
+                            color: #000;
+                            display: flex;
+                            flex-direction: column;
+                            page-break-after: always;
+                        }
+
+                        .header { text-align: center; margin-bottom: 4px; }
+                        .header h1 { margin: 0; font-size: 16pt; font-weight: bold; }
+                        .header h2 { margin: 1px 0; font-size: 11pt; font-weight: normal; }
+
+                        .ticket-info { display: flex; justify-content: space-between; margin-bottom: 4px; font-size: 10pt; }
+                        .ticket-info .number { font-weight: bold; }
+                        .print-time { text-align: center; font-size: 8pt; color: #666; margin-top: 2px; }
+
+                        .main-details-table {
+                            width: 100%;
+                            border-collapse: collapse;
+                            margin-bottom: 4px;
+                            font-size: 10pt;
+                        }
+                        .main-details-table td {
+                            border: 1px solid #666;
+                            padding: 4px 6px;
+                        }
+                        .main-details-table strong {
+                            display: inline-block;
+                            width: 115px;
+                        }
+
+                        .calculation-table {
+                            width: 100%;
+                            border-collapse: collapse;
+                            margin-bottom: 4px;
+                            font-size: 10pt;
+                            text-align: center;
+                        }
+                        .calculation-table th, .calculation-table td {
+                            border: 1px solid #666;
+                            padding: 4px;
+                        }
+                        .calculation-table th { background-color: #f2f2f2; font-weight: bold; }
+                        .calculation-table .number-value { text-align: center; }
+                        .calculation-table .currency-value { text-align: center; }
+
+                        .description-box {
+                            border: 1px solid #666;
+                            padding: 4px;
+                            margin-bottom: 4px;
+                            min-height: 20px;
+                            font-size: 10pt;
+                        }
+                        .description-box .label { font-weight: bold; display: block; margin-bottom: 2px; }
+
+                        /* KHU VỰC KÝ TÊN ĐÃ ĐƯỢC THIẾT KẾ LẠI */
+                        .signature-section {
+                            flex-grow: 1; /* Quan trọng: làm cho khu vực này chiếm hết không gian dọc còn lại */
+                            display: flex;
+                            flex-direction: column;
+                            justify-content: flex-start; /* Bắt đầu từ trên xuống */
+                            padding-top: 10px;
+                        }
+
+                        .signature-titles {
+                            display: flex;
+                            justify-content: space-between;
+                            text-align: center;
+                            font-size: 9pt;
+                            width: 100%;
+                        }
+
+                        .signature-titles .signature-block {
+                            width: 18%;
+                            white-space: nowrap;
+                        }
+
+                        .signature-titles .role {
+                            font-weight: bold;
+                        }
+
+                        .signature-titles .instruction {
+                            font-style: italic;
+                            font-size: 8pt;
+                        }
+
+                        /* CSS cho việc in ấn */
+                        @media print {
+                            body {
+                                background-color: #fff;
+                                padding: 0;
+                                margin: 0;
+                                display: block;
+                            }
+                            .a5-page-landscape {
+                                margin: 0 auto;
+                                border: none;
+                                box-shadow: none;
+                                width: 100%;
+                                max-width: 210mm;
+                                page-break-after: always;
+                                break-after: page;
+                            }
+                            .a5-page-landscape:last-child {
+                                page-break-after: avoid;
+                                break-after: auto;
+                            }
+                            @page {
+                                size: A5 landscape;
+                                margin: 4mm;
+                            }
+                        }
+                    </style>
+                </head>
+                <body>
+            `;
+            
+            // Tạo nội dung cho từng bản ghi sử dụng layout Formin.html
+            records.forEach((record, index) => {
+                printContent += `
+                    <div class="a5-page-landscape">
+                        <!-- PHẦN THÔNG TIN CỦA PHIẾU -->
+                        <div class="header">
+                            <h1>PHIẾU CÔNG PHÁT SINH</h1>
+                            <h2>Cụm nhà máy Biên Hòa</h2>
+                        </div>
+
+                        <div class="ticket-info">
+                            <span>Ngày: ${record['Ngày'] || 'N/A'}</span>
+                            <span class="number">Số phiếu: ${record['Số phiếu'] || 'N/A'}</span>
+                        </div>
+                        
+                        <div class="print-time">Thời gian in: ${new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })}</div>
+
+                        <table class="main-details-table">
+                            <tbody>
+                                <tr>
+                                    <td><strong>Xưởng nhận CPS:</strong> ${record['Xưởng'] || 'N/A'}</td>
+                                    <td><strong>Xưởng bị khấu trừ:</strong> ${record['Xưởng bị khấu trừ'] || 'N/A'}</td>
+                                </tr>
+                                <tr>
+                                    <td><strong>Chuyền nhận:</strong> ${record['Khâu/Chuyền'] || 'N/A'}</td>
+                                    <td><strong>Chuyền bị trừ:</strong> ${record['Khâu/Chuyền bị khấu trừ'] || 'N/A'}</td>
+                                </tr>
+                                <tr>
+                                    <td><strong>Loại công:</strong> ${record['Loại công'] || 'N/A'}</td>
+                                    <td><strong>Khấu trừ:</strong> ${record['Khấu trừ'] || 'N/A'}</td>
+                                </tr>
+                            </tbody>
+                        </table>
+
+                        <table class="calculation-table">
+                            <thead>
+                                <tr>
+                                    <th>Số lao động</th>
+                                    <th>Số công/LĐ</th>
+                                    <th>Tổng công</th>
+                                    <th>Đơn giá</th>
+                                    <th>Quỹ lương</th>
+                                    <th>Phân bổ khách hàng</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td>${record['Số lao động'] || 'N/A'}</td>
+                                    <td>${record['Số công/LĐ'] || 'N/A'}</td>
+                                    <td class="number-value">${record['Tổng công'] || 'N/A'}</td>
+                                    <td class="currency-value">${this.formatCurrency(record['Đơn giá'])}</td>
+                                    <td class="currency-value">${this.formatCurrency(record['Quỹ lương'])}</td>
+                                    <td>${record['Phân bổ khách hàng'] || 'N/A'}</td>
+                                </tr>
+                            </tbody>
+                        </table>
+
+                        ${this.generateDescriptionBoxes(record, selectedColumns)}
+
+                        <!-- KHU VỰC KÝ TÊN MỚI -->
+                        <div class="signature-section">
+                            <div class="signature-titles">
+                                <div class="signature-block">
+                                    <p class="role">BQD Xưởng nhận CPS</p>
+                                    <p class="instruction">(Ký, ghi rõ họ tên)</p>
+                                </div>
+                                <div class="signature-block">
+                                    <p class="role">BQD Xưởng trừ CPS</p>
+                                    <p class="instruction">(Ký, ghi rõ họ tên)</p>
+                                </div>
+                                <div class="signature-block">
+                                    <p class="role">Ban Cải Tiến</p>
+                                    <p class="instruction">(Ký, ghi rõ họ tên)</p>
+                                </div>
+                                <div class="signature-block">
+                                    <p class="role">Khối Sản xuất</p>
+                                    <p class="instruction">(Ký, ghi rõ họ tên)</p>
+                                </div>
+                                <div class="signature-block">
+                                    <p class="role">Ban Tổng Giám đốc</p>
+                                    <p class="instruction">(Ký, ghi rõ họ tên)</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            });
+            
+            printContent += `
+                </body>
+                </html>
+            `;
+            
+            // Mở cửa sổ in với nội dung trực tiếp
+            const printWindow = window.open('', '_blank', 'width=800,height=600,scrollbars=yes,resizable=yes');
+            
+            if (printWindow) {
+                printWindow.document.write(printContent);
+                printWindow.document.close();
+                printWindow.focus();
+                
+                // Tự động in sau 1 giây
+                setTimeout(() => {
+                    printWindow.print();
+                }, 1000);
+                
+                this.showToast(`Đã mở cửa sổ in cho ${records.length} phiếu với ${selectedColumns.length} cột`, 'success');
+            } else {
+                this.showToast('Không thể mở cửa sổ in. Vui lòng kiểm tra popup blocker.', 'error');
+            }
+        },
+
+        /**
+         * Bulk export selected records
+         */
+        bulkExport: function() {
+            const selectedData = this.getSelectedRecordsData();
+            if (selectedData.length === 0) {
+                this.showToast('Vui lòng chọn ít nhất một bản ghi để xuất', 'warning');
+                return;
+            }
+            
+            // Hiển thị dialog lựa chọn cột
+            this.showExportColumnSelector(selectedData);
+        },
+
+        /**
+         * Xuất dữ liệu ra Excel
+         */
+        exportToExcel: function(records) {
+            this.showLoader();
+            
+            // Lấy bộ lọc hiện tại để áp dụng khi xuất Excel
+            const currentFilters = this.getCurrentFilters();
+            const searchTerm = document.getElementById('search-input')?.value || '';
+            
+            // Gọi server để tạo file Excel với bộ lọc
+            google.script.run
+                .withSuccessHandler((response) => {
+                    this.hideLoader();
+                    if (response && response.ok) {
+                        // Tạo link download
+                        const downloadUrl = response.data.downloadUrl;
+                        const link = document.createElement('a');
+                        link.href = downloadUrl;
+                        link.download = `cong_phat_sinh_${new Date().toISOString().split('T')[0]}.xlsx`;
+                        document.body.appendChild(link);
+                        link.click();
+                        document.body.removeChild(link);
+                        
+                        this.showToast(`Đã xuất ${records.length} bản ghi ra Excel`, 'success');
+                    } else {
+                        this.showToast('Lỗi xuất Excel: ' + (response ? response.error : 'Không xác định'), 'error');
+                    }
+                })
+                .withFailureHandler((error) => {
+                    this.hideLoader();
+                    this.showToast('Lỗi kết nối server: ' + error.message, 'error');
+                })
+                .exportToExcel(records, this.state.headers, currentFilters, searchTerm);
+        },
+
+        /**
+         * Hiển thị dialog lựa chọn cột khi xuất Excel
+         */
+        showExportColumnSelector: function(records) {
+            const modal = document.getElementById('app-modal');
+            const modalContent = modal.querySelector('.modal-content');
+            const modalHeader = modal.querySelector('.modal-header');
+            const modalBody = modal.querySelector('.modal-body');
+            
+            // Tạo danh sách cột mặc định theo thứ tự từ sheet
+            const defaultColumns = [
+                'Số phiếu', 'Ngày', 'Xưởng', 'Khâu/Chuyền', 'Mã đơn vị', 'Loại công',
+                'Số lao động', 'Số công/LĐ', 'Tổng công', 'Đơn giá', 'Quỹ lương',
+                'Công việc phát sinh', 'Diễn giải', 'Phân bổ khách hàng', 'Khấu trừ',
+                'Xưởng bị khấu trừ', 'Khâu/Chuyền bị khấu trừ', 'Mã đơn vị bị khấu trừ',
+                'TrangThaiDuyet', 'ThoiDiemTao', 'NguoiTao'
+            ];
+            
+            // Lọc các cột có trong headers
+            const availableColumns = defaultColumns.filter(col => this.state.headers.includes(col));
+            
+            modalHeader.innerHTML = `
+                <span class="modal-title">Chọn cột xuất Excel</span>
+                <span class="close-button">&times;</span>
+            `;
+            
+            modalBody.innerHTML = `
+                <div class="export-column-selector">
+                    <div class="export-column-header">
+                        <span class="export-column-title">Chọn cột cần xuất:</span>
+                        <div class="export-column-actions">
+                            <button onclick="app.selectAllExportColumns()" class="btn-light btn-sm">Chọn tất cả</button>
+                            <button onclick="app.deselectAllExportColumns()" class="btn-light btn-sm">Bỏ chọn tất cả</button>
+                        </div>
+                    </div>
+                    <div id="export-column-checkboxes" class="export-column-checkboxes">
+                        ${availableColumns.map((column, index) => `
+                            <div class="export-column-checkbox-item" data-order="${index}">
+                                <input type="checkbox" id="export-col-${column}" checked onchange="app.toggleExportColumn('${column}')">
+                                <label for="export-col-${column}">${column}</label>
+                            </div>
+                        `).join('')}
+                    </div>
+                    <div class="export-column-footer">
+                        <button onclick="app.confirmExportWithColumns(${JSON.stringify(records).replace(/"/g, '&quot;')})" class="btn-primary">
+                            Xuất Excel
+                        </button>
+                        <button onclick="app.closeModal()" class="btn-light">Hủy</button>
+                    </div>
+                </div>
+            `;
+            
+            // Lưu danh sách cột được chọn
+            this.state.selectedExportColumns = [...availableColumns];
+            
+            modal.style.display = 'block';
+        },
+
+        /**
+         * Chọn tất cả cột xuất
+         */
+        selectAllExportColumns: function() {
+            const checkboxes = document.querySelectorAll('#export-column-checkboxes input[type="checkbox"]');
+            checkboxes.forEach(checkbox => {
+                checkbox.checked = true;
+            });
+            this.state.selectedExportColumns = Array.from(checkboxes).map(cb => cb.id.replace('export-col-', ''));
+        },
+
+        /**
+         * Bỏ chọn tất cả cột xuất
+         */
+        deselectAllExportColumns: function() {
+            const checkboxes = document.querySelectorAll('#export-column-checkboxes input[type="checkbox"]');
+            checkboxes.forEach(checkbox => {
+                checkbox.checked = false;
+            });
+            this.state.selectedExportColumns = [];
+        },
+
+        /**
+         * Toggle cột xuất
+         */
+        toggleExportColumn: function(column) {
+            const isSelected = this.state.selectedExportColumns.includes(column);
+            if (isSelected) {
+                this.state.selectedExportColumns = this.state.selectedExportColumns.filter(col => col !== column);
+            } else {
+                this.state.selectedExportColumns.push(column);
+            }
+        },
+
+        /**
+         * Xác nhận xuất Excel với cột đã chọn
+         */
+        confirmExportWithColumns: function(records) {
+            if (this.state.selectedExportColumns.length === 0) {
+                this.showToast('Vui lòng chọn ít nhất một cột để xuất', 'warning');
+                return;
+            }
+            
+            this.closeModal();
+            this.exportToExcelWithColumns(records, this.state.selectedExportColumns);
+        },
+
+        /**
+         * Xuất Excel với cột đã chọn
+         */
+        exportToExcelWithColumns: function(records, selectedColumns) {
+            this.showLoader();
+            
+            const currentFilters = this.getCurrentFilters();
+            const searchTerm = document.getElementById('search-input')?.value || '';
+            
+            console.log('Exporting with columns:', {
+                records: records.length,
+                selectedColumns: selectedColumns,
+                filters: currentFilters,
+                searchTerm: searchTerm
+            });
+            
+            google.script.run
+                .withSuccessHandler((response) => {
+                    this.hideLoader();
+                    console.log('Export response:', response);
+                    
+                    if (response && response.ok) {
+                        const downloadUrl = response.data.downloadUrl;
+                        console.log('Download URL:', downloadUrl);
+                        
+                        // Tạo link download
+                        const link = document.createElement('a');
+                        link.href = downloadUrl;
+                        link.download = `cong_phat_sinh_${new Date().toISOString().split('T')[0]}.xlsx`;
+                        link.target = '_blank';
+                        document.body.appendChild(link);
+                        link.click();
+                        document.body.removeChild(link);
+                        
+                        this.showToast(`Đã xuất ${records.length} bản ghi với ${selectedColumns.length} cột ra Excel`, 'success');
+                    } else {
+                        console.error('Export failed:', response);
+                        this.showToast('Lỗi xuất Excel: ' + (response ? response.error : 'Không xác định'), 'error');
+                    }
+                })
+                .withFailureHandler((error) => {
+                    this.hideLoader();
+                    console.error('Export error:', error);
+                    this.showToast('Lỗi kết nối server: ' + error.message, 'error');
+                })
+                .exportToExcelWithColumns(records, selectedColumns, currentFilters, searchTerm);
+        },
+
+        /**
+         * Đóng modal
+         */
+        closeModal: function() {
+            const modal = document.getElementById('app-modal');
+            modal.style.display = 'none';
+        },
+
+        /**
+         * Tạo các dòng bảng in dựa trên cột được chọn theo layout ảnh
+         */
+        generatePrintTableRows: function(record, selectedColumns) {
+            let rows = '';
+            
+            // Layout theo ảnh: 2 cột thông tin chính
+            rows += '<tr>';
+            rows += '<td colspan="2" class="section-header">Thông tin nhận CPS</td>';
+            rows += '<td colspan="2" class="section-header">Thông tin bị khấu trừ</td>';
+            rows += '</tr>';
+            
+            // Dòng 1: Xưởng
+            rows += '<tr>';
+            if (selectedColumns.includes('Xưởng')) {
+                rows += `<td><strong>Xưởng nhận CPS:</strong></td>`;
+                rows += `<td>${record['Xưởng'] || 'N/A'}</td>`;
+            } else {
+                rows += '<td></td><td></td>';
+            }
+            if (selectedColumns.includes('Xưởng bị khấu trừ')) {
+                rows += `<td><strong>Xưởng bị khấu trừ:</strong></td>`;
+                rows += `<td>${record['Xưởng bị khấu trừ'] || 'N/A'}</td>`;
+            } else {
+                rows += '<td></td><td></td>';
+            }
+            rows += '</tr>';
+            
+            // Dòng 2: Khâu/Chuyền
+            rows += '<tr>';
+            if (selectedColumns.includes('Khâu/Chuyền')) {
+                rows += `<td><strong>Khâu/Chuyền nhận:</strong></td>`;
+                rows += `<td>${record['Khâu/Chuyền'] || 'N/A'}</td>`;
+            } else {
+                rows += '<td></td><td></td>';
+            }
+            if (selectedColumns.includes('Khâu/Chuyền bị khấu trừ')) {
+                rows += `<td><strong>Khâu/Chuyền bị trừ:</strong></td>`;
+                rows += `<td>${record['Khâu/Chuyền bị khấu trừ'] || 'N/A'}</td>`;
+            } else {
+                rows += '<td></td><td></td>';
+            }
+            rows += '</tr>';
+            
+            // Dòng 3: Loại công và Khấu trừ
+            rows += '<tr>';
+            if (selectedColumns.includes('Loại công')) {
+                rows += `<td><strong>Loại công:</strong></td>`;
+                rows += `<td>${record['Loại công'] || 'N/A'}</td>`;
+            } else {
+                rows += '<td></td><td></td>';
+            }
+            if (selectedColumns.includes('Khấu trừ')) {
+                rows += `<td><strong>Khấu trừ:</strong></td>`;
+                rows += `<td>${record['Khấu trừ'] || 'N/A'}</td>`;
+            } else {
+                rows += '<td></td><td></td>';
+            }
+            rows += '</tr>';
+            
+            // Bảng chi tiết chi phí
+            const costColumns = ['Số lao động', 'Số công/LĐ', 'Tổng công', 'Đơn giá', 'Quỹ lương', 'Phân bổ khách hàng'];
+            const availableCostColumns = costColumns.filter(col => selectedColumns.includes(col));
+            
+            if (availableCostColumns.length > 0) {
+                rows += '<tr>';
+                rows += '<td colspan="4" class="section-header">Chi tiết chi phí</td>';
+                rows += '</tr>';
+                
+                rows += '<tr>';
+                availableCostColumns.forEach(col => {
+                    rows += `<td><strong>${col}:</strong></td>`;
+                    rows += `<td>${record[col] || 'N/A'}</td>`;
+                });
+                // Thêm cột trống nếu cần
+                const remainingCols = 4 - (availableCostColumns.length * 2);
+                for (let i = 0; i < remainingCols; i++) {
+                    rows += '<td></td>';
+                }
+                rows += '</tr>';
+            }
+
+            return rows;
+        },
+
+        /**
+         * Tạo các trường bổ sung cho in
+         */
+        generatePrintAdditionalFields: function(record, selectedColumns) {
+            let additionalFields = '';
+            
+            // Công việc phát sinh
+            if (selectedColumns.includes('Công việc phát sinh')) {
+                additionalFields += `
+                    <div class="work-description">
+                        <strong>Công việc phát sinh:</strong><br>
+                        ${record['Công việc phát sinh'] || 'N/A'}
+                    </div>
+                `;
+            }
+            
+            // Diễn giải
+            if (selectedColumns.includes('Diễn giải')) {
+                additionalFields += `
+                    <div class="explanation">
+                        <strong>Diễn giải:</strong><br>
+                        ${record['Diễn giải'] || 'N/A'}
+                    </div>
+                `;
+            }
+
+            return additionalFields;
+        },
+
+        /**
+         * Tạo các ô mô tả theo layout Formin.html
+         */
+        generateDescriptionBoxes: function(record, selectedColumns) {
+            let descriptionBoxes = '';
+            
+            // Công việc phát sinh (in cùng 1 dòng sau dấu ":")
+            if (selectedColumns.includes('Công việc phát sinh')) {
+                const label = 'Công việc phát sinh (*)';
+                const content = (record['Công việc phát sinh'] || '').trim();
+                const showContent = content && content.toLowerCase() !== label.toLowerCase();
+                descriptionBoxes += `
+                    <div class="description-box">
+                        <span class="label">${label}: </span>${showContent ? content : ''}
+                    </div>
+                `;
+            }
+            
+            // Diễn giải (in cùng 1 dòng sau dấu ":")
+            if (selectedColumns.includes('Diễn giải')) {
+                const label = 'Diễn giải';
+                const content = (record['Diễn giải'] || '').trim();
+                const showContent = content && content.toLowerCase() !== label.toLowerCase();
+                descriptionBoxes += `
+                    <div class="description-box">
+                        <span class="label">${label}: </span>${showContent ? content : ''}
+                    </div>
+                `;
+            }
+
+            return descriptionBoxes;
+        },
+
+        /**
+         * Format số tiền với dấu chấm phân cách hàng nghìn
+         */
+        formatCurrency: function(value) {
+            if (!value || value === 'N/A') return 'N/A';
+            const num = parseFloat(value);
+            if (isNaN(num)) return value;
+            return num.toLocaleString('vi-VN');
+        },
+
+        /**
+         * Bulk approve selected records
+         */
+        bulkApprove: function() {
+            const selectedData = this.getSelectedRecordsData();
+            if (selectedData.length === 0) {
+                this.showToast('Vui lòng chọn ít nhất một bản ghi để duyệt', 'warning');
+                return;
+            }
+            
+            this.showConfirmDialog(
+                `Bạn có chắc muốn duyệt ${selectedData.length} phiếu?`,
+                () => {
+                    this.showToast(`Đang duyệt ${selectedData.length} phiếu...`, 'info');
+                    this.performBulkApprove(selectedData);
+                },
+                () => console.log('Bulk approve cancelled')
+            );
+        },
+
+        /**
+         * Thực hiện duyệt hàng loạt
+         */
+        performBulkApprove: function(records) {
+            this.showLoader();
+            
+            // Lấy danh sách số phiếu
+            const soPhieuList = records.map(record => record['Số phiếu']).filter(soPhieu => soPhieu);
+            
+            if (soPhieuList.length === 0) {
+                this.hideLoader();
+                this.showToast('Không tìm thấy số phiếu hợp lệ', 'error');
+                return;
+            }
+            
+            // Gọi server để duyệt hàng loạt
+            google.script.run
+                .withSuccessHandler((response) => {
+                    this.hideLoader();
+                    if (response && response.ok) {
+                        this.showToast(`Đã duyệt ${response.data.approvedCount} phiếu thành công`, 'success');
+                        // Clear selection trước
+                        this.clearSelection();
+                        // Reload data để cập nhật trạng thái
+                        setTimeout(() => {
+                            this.fetchRecords(this.getCurrentFilters(), 1);
+                        }, 500);
+                    } else {
+                        this.showToast('Lỗi duyệt: ' + (response ? response.error : 'Không xác định'), 'error');
+                    }
+                })
+                .withFailureHandler((error) => {
+                    this.hideLoader();
+                    this.showToast('Lỗi kết nối server: ' + error.message, 'error');
+                })
+                .bulkApproveRecords(soPhieuList);
+        },
+
+        /**
+         * Bulk reject selected records
+         */
+        bulkReject: function() {
+            const selectedData = this.getSelectedRecordsData();
+            if (selectedData.length === 0) {
+                this.showToast('Vui lòng chọn ít nhất một bản ghi để từ chối', 'warning');
+                return;
+            }
+            
+            this.showConfirmDialog(
+                `Bạn có chắc muốn từ chối ${selectedData.length} phiếu?`,
+                () => {
+                    this.showToast(`Đang từ chối ${selectedData.length} phiếu...`, 'info');
+                    this.performBulkReject(selectedData);
+                },
+                () => console.log('Bulk reject cancelled')
+            );
+        },
+
+        /**
+         * Thực hiện từ chối hàng loạt
+         */
+        performBulkReject: function(records) {
+            this.showLoader();
+            
+            // Lấy danh sách số phiếu
+            const soPhieuList = records.map(record => record['Số phiếu']).filter(soPhieu => soPhieu);
+            
+            if (soPhieuList.length === 0) {
+                this.hideLoader();
+                this.showToast('Không tìm thấy số phiếu hợp lệ', 'error');
+                return;
+            }
+            
+            // Gọi server để từ chối hàng loạt
+            google.script.run
+                .withSuccessHandler((response) => {
+                    this.hideLoader();
+                    if (response && response.ok) {
+                        this.showToast(`Đã từ chối ${response.data.rejectedCount} phiếu thành công`, 'success');
+                        // Clear selection trước
+                        this.clearSelection();
+                        // Reload data để cập nhật trạng thái
+                        setTimeout(() => {
+                            this.fetchRecords(this.getCurrentFilters(), 1);
+                        }, 500);
+                    } else {
+                        this.showToast('Lỗi từ chối: ' + (response ? response.error : 'Không xác định'), 'error');
+                    }
+                })
+                .withFailureHandler((error) => {
+                    this.hideLoader();
+                    this.showToast('Lỗi kết nối server: ' + error.message, 'error');
+                })
+                .bulkRejectRecords(soPhieuList);
+        },
+
+        views: {
+          nhapLieu: function() {
+            const catalogs = app.state.catalogs;
+            const xuongOptions = catalogs.xuong.map(x => `<option value="${x[0]}">${x[0]}</option>`).join('');
+            const loaiCongOptions = catalogs.loaiCong.map(lc => `<option value="${lc[0]}">${lc[0]}</option>`).join('');
+            const khachHangOptions = catalogs.khachHang.map(kh => `<option value="${kh[0]}">${kh[0]}</option>`).join('');
+
+            return `
+              <h2>Nhập liệu Công phát sinh</h2>
+              
+              <form id="form-nhaplieu" class="form-grid">
+                <!-- Checkbox CPS có khấu trừ -->
+                <div class="form-group checkbox-group" style="grid-column: 1 / -1; margin-bottom: 20px;">
+                  <label class="checkbox-label">
+                    <input type="checkbox" id="coKhauTru" name="coKhauTru">
+                    <span class="checkbox-text">CPS CÓ KHẤU TRỪ</span>
+                  </label>
+                </div>
+                <div class="form-group">
+                  <label for="ngay">Ngày (*)</label>
+                  <input type="date" id="ngay" name="ngay" required>
+                  <small class="form-help">Hoặc nhập nhanh: 24122025 (ddMMyyyy)</small>
+                </div>
+                <div class="form-group">
+                  <label for="xuong">Xưởng (*)</label>
+                  <select id="xuong" name="xuong" required>
+                    <option value="">-- Chọn xưởng --</option>
+                    ${xuongOptions}
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label for="khauChuyen">Khâu/Chuyền (*)</label>
+                  <select id="khauChuyen" name="khauChuyen" required disabled>
+                    <option value="">-- Chọn xưởng trước --</option>
+                  </select>
+                </div>
+                <div class="form-group" style="display: none;">
+                  <label for="code">Code</label>
+                  <input type="text" id="code" name="code" disabled>
+                </div>
+                <div class="form-group">
+                  <label for="maDonVi">Mã Đơn Vị</label>
+                  <input type="text" id="maDonVi" name="maDonVi" disabled>
+                </div>
+                <div class="form-group">
+                  <label for="loaiCong">Loại công (*)</label>
+                  <select id="loaiCong" name="loaiCong" required>
+                    <option value="">-- Chọn loại công --</option>
+                    ${loaiCongOptions}
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label for="soLaoDong">Số lao động (*)</label>
+                  <input type="number" id="soLaoDong" name="soLaoDong" required min="0" step="1">
+                </div>
+                <div class="form-group">
+                  <label for="congViecPhatSinh">Công việc phát sinh (*)</label>
+                  <input type="text" id="congViecPhatSinh" name="congViecPhatSinh" required placeholder="Nhập mô tả công việc phát sinh">
+                </div>
+                <div class="form-group">
+                  <label for="soCongLD">Số công/LĐ (*)</label>
+                  <input type="number" id="soCongLD" name="soCongLD" required min="0" step="any">
+                </div>
+                <div class="form-group">
+                  <label for="tongCong">Tổng công</label>
+                  <input type="number" id="tongCong" name="tongCong" disabled>
+                </div>
+                <div class="form-group">
+                  <label for="donGia">Đơn giá</label>
+                  <input type="number" id="donGia" name="donGia" disabled>
+                </div>
+                <div class="form-group">
+                  <label for="quyLuong">Quỹ lương</label>
+                  <input type="number" id="quyLuong" name="quyLuong" disabled>
+                </div>
+                
+                <!-- Các trường khấu trừ -->
+                <div class="form-group">
+                  <label for="xuongBiKhauTru">Xưởng bị khấu trừ</label>
+                  <select id="xuongBiKhauTru" name="xuongBiKhauTru">
+                    <option value="">-- Chọn xưởng bị khấu trừ --</option>
+                    ${xuongOptions}
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label for="khauChuyenBiKhauTru">Khâu/Chuyền bị khấu trừ</label>
+                  <select id="khauChuyenBiKhauTru" name="khauChuyenBiKhauTru">
+                    <option value="">-- Chọn khâu/chuyền bị khấu trừ --</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label for="maDonViBiKhauTru">Mã đơn vị bị khấu trừ</label>
+                  <input type="text" id="maDonViBiKhauTru" name="maDonViBiKhauTru" readonly disabled>
+                </div>
+                
+                <div class="form-group">
+                  <label for="phanBoKhachHang">Phân bổ khách hàng</label>
+                  <select id="phanBoKhachHang" name="phanBoKhachHang">
+                    <option value="">-- Chọn khách hàng --</option>
+                    ${khachHangOptions}
+                  </select>
+                </div>
+                <div class="form-group" style="grid-column: 1 / -1;">
+                  <label for="dienGiai">Diễn giải</label>
+                  <input type="text" id="dienGiai" name="dienGiai" maxlength="255">
+                </div>
+                
+                <div class="form-group">
+                  <label for="nhanDinhLangPhi">Nhận định lãng phí</label>
+                  <select id="nhanDinhLangPhi" name="nhanDinhLangPhi">
+                    <option value="">-- Chọn nhận định lãng phí --</option>
+                    <option value="Có">Có</option>
+                    <option value="Có (Giá trị ẩn)">Có (Giá trị ẩn)</option>
+                    <option value="Không">Không</option>
+                  </select>
+                </div>
+                
+                <div class="form-group">
+                  <label>Tính chất</label>
+                  <div class="radio-group">
+                    <label class="radio-label">
+                      <input type="radio" name="tinhChat" value="Khách quan" id="tinhChatKhachQuan">
+                      <span>Khách quan</span>
+                    </label>
+                    <label class="radio-label">
+                      <input type="radio" name="tinhChat" value="Chủ quan" id="tinhChatChuQuan">
+                      <span>Chủ quan</span>
+                    </label>
+                  </div>
+                </div>
+                
+                <div class="form-group" style="grid-column: 1 / -1;">
+                  <label for="ghiChuKhac">Ghi chú khác</label>
+                  <textarea id="ghiChuKhac" name="ghiChuKhac" rows="2" placeholder="Nhập ghi chú bổ sung (nếu có)"></textarea>
+                </div>
+                
+                <div class="form-group" style="grid-column: 1 / -1;">
+                  <label for="thongTinKhauTru">Thông tin khấu trừ</label>
+                  <textarea id="thongTinKhauTru" name="thongTinKhauTru" rows="2" placeholder="Nhập thông tin khấu trừ chi tiết (nếu có)"></textarea>
+                </div>
+                
+              </form>
+              <div class="button-group">
+                <button id="btn-save" class="btn-primary">Lưu</button>
+                <button id="btn-save-print" class="btn-secondary">Lưu & In</button>
+                <button id="btn-copy" class="btn-light">Copy dòng trên</button>
+                <button id="btn-add-multiple" class="btn-light">Thêm nhiều dòng</button>
+                <button id="btn-reset" class="btn-warning">Reset form</button>
+              </div>
+            `;
+          },
+          danhSach: function() {
+            return `
+              <h2>Danh sách Công phát sinh</h2>
+              
+              <!-- Tìm kiếm cơ bản -->
+              <div class="search-section">
+                <div class="search-bar">
+                  <input type="text" id="search-input" placeholder="Tìm kiếm theo từ khóa..." class="search-input">
+                  <button onclick="app.clearSearch()" class="btn-light">Xóa</button>
+                </div>
+              </div>
+              
+              <!-- Bộ lọc nâng cao -->
+              <div id="filters" class="filters-section">
+                <div class="filter-row">
+                  <div class="filter-group">
+                    <label for="filter-xuong">Xưởng:</label>
+                    <select id="filter-xuong" class="filter-select">
+                      <option value="">-- Tất cả xưởng --</option>
+                    </select>
+                  </div>
+                  <div class="filter-group">
+                    <label for="filter-loaiCong">Loại công:</label>
+                    <select id="filter-loaiCong" class="filter-select">
+                      <option value="">-- Tất cả loại công --</option>
+                    </select>
+                  </div>
+                  <div class="filter-group">
+                    <label for="filter-trangThai">Trạng thái:</label>
+                    <select id="filter-trangThai" class="filter-select">
+                      <option value="">-- Tất cả trạng thái --</option>
+                      <option value="hoat_dong">Hoạt động</option>
+                      <option value="cho_duyet">Chờ duyệt</option>
+                      <option value="da_duyet">Đã duyệt</option>
+                    </select>
+                  </div>
+                  <div class="filter-actions">
+                    <button onclick="app.applyFilters()" class="btn-primary">Lọc</button>
+                    <button onclick="app.clearFilters()" class="btn-light">Xóa bộ lọc</button>
+                  </div>
+                </div>
+              </div>
+              
+              <!-- Nút toggle column selector -->
+              <div class="column-selector-toggle">
+                <button onclick="app.toggleColumnSelector()" class="btn-light btn-sm">
+                  <span id="toggle-text">Hiện tùy chỉnh cột</span>
+                </button>
+              </div>
+              
+              <!-- Lựa chọn cột hiển thị -->
+              <div id="column-selector" class="column-selector-section" style="display: none;">
+                <div class="column-selector-header">
+                  <span class="column-selector-title">Chọn cột hiển thị:</span>
+                  <div class="column-selector-actions">
+                    <button onclick="app.selectAllColumns()" class="btn-light btn-sm">Chọn tất cả</button>
+                    <button onclick="app.deselectAllColumns()" class="btn-light btn-sm">Bỏ chọn tất cả</button>
+                    <button onclick="app.applyColumnSelection()" class="btn-primary btn-sm">Áp dụng</button>
+                  </div>
+                </div>
+                <div id="column-checkboxes" class="column-checkboxes">
+                  <!-- Các checkbox cột sẽ được render ở đây -->
+                </div>
+              </div>
+              
+              <!-- Bulk Actions -->
+              <div id="bulk-actions" class="bulk-actions-container" style="display: none;">
+                <!-- Bulk actions sẽ được render ở đây -->
+              </div>
+              
+              <!-- Bảng dữ liệu -->
+              <div class="table-container">
+                <table id="records-table">
+                  <thead></thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+              
+              <!-- Phân trang -->
+              <div id="pagination" class="pagination-container">
+                <!-- Pagination sẽ được render ở đây -->
+              </div>
+            `;
+          },
+          duyet: function() {
+            return `<h2>Chờ duyệt</h2><p>Danh sách phiếu chờ duyệt sẽ hiển thị ở đây.</p>`;
+          },
+          admin: function() {
+            return `
+              <h2>Quản trị</h2>
+              <p>Trang quản trị sẽ hiển thị ở đây.</p>
+              <div style="margin-top: 20px;">
+                <button onclick="app.testServerConnection()" class="btn-primary">Test kết nối Server</button>
+                <button onclick="app.testSheetConnection()" class="btn-secondary">Test kết nối Sheet</button>
+                <button onclick="app.testDataMapping()" class="btn-warning">Test Mapping Dữ liệu</button>
+                <button onclick="app.testCalculations()" class="btn-info">Test Tính toán</button>
+                <button onclick="app.loadFallbackData()" class="btn-light">Sử dụng dữ liệu mẫu</button>
+              </div>
+            `;
+          }
+        }
+      };
+
+      // Khởi tạo ứng dụng
+      window.app = app;
+      console.log('App object created and assigned to window.app');
+      
+      // Khởi tạo ứng dụng ngay lập tức (không delay)
+      try {
+      app.init(user);
+        console.log('App initialized successfully');
+      } catch (error) {
+          console.error('Error initializing app:', error);
+          // Fallback: hiển thị giao diện cơ bản
+          document.getElementById('main-content').innerHTML = `
+            <h2>🏭 Công Phát Sinh</h2>
+            <p>Ứng dụng đang được khởi tạo...</p>
+            <div style="margin-top: 20px;">
+              <button onclick="location.reload()" class="btn-primary">Tải lại trang</button>
+              <button onclick="app.loadFallbackData()" class="btn-secondary">Sử dụng dữ liệu mẫu</button>
+            </div>
+            <div style="margin-top: 20px; padding: 15px; background: #f8f9fa; border-radius: 8px;">
+              <h3>Thông tin debug:</h3>
+              <p><strong>User:</strong> ${user ? user.email : 'Không xác định'}</p>
+              <p><strong>Error:</strong> ${error.message}</p>
+              <p><strong>Time:</strong> ${new Date().toLocaleString()}</p>
+            </div>
+          `;
+      }
+
+      // Hiển thị Alert/Confirm dạng modal nổi bật
+      app.showModalAlert = function({ title = 'Cảnh báo', message = '', type = 'warning', confirmText = 'Tiếp tục', cancelText = 'Hủy' } = {}) {
+        return new Promise(resolve => {
+          let modal = document.getElementById('system-alert-modal');
+          if (!modal) {
+            modal = document.createElement('div');
+            modal.id = 'system-alert-modal';
+            modal.style.position = 'fixed';
+            modal.style.inset = '0';
+            modal.style.background = 'rgba(0,0,0,0.35)';
+            modal.style.display = 'flex';
+            modal.style.alignItems = 'center';
+            modal.style.justifyContent = 'center';
+            modal.style.zIndex = '9999';
+
+            modal.innerHTML = `
+              <div style="width: 520px; max-width: 92%; background: #fff; border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.25); overflow: hidden; font-family: inherit;">
+                <div id="alert-header" style="padding: 14px 18px; font-weight: 700; color: #fff;">
+                  ${title}
+                </div>
+                <div style="padding: 16px 18px; font-size: 14px; line-height: 1.6; color: #333; white-space: pre-line;">${message}</div>
+                <div style="display:flex; gap:10px; justify-content:flex-end; padding: 12px 18px; background:#f6f8fb;">
+                  <button id="alert-cancel" style="padding:8px 14px; border:1px solid #d0d7de; border-radius:8px; background:#fff; cursor:pointer;">${cancelText}</button>
+                  <button id="alert-confirm" style="padding:8px 14px; border:1px solid transparent; border-radius:8px; background:#dc3545; color:#fff; font-weight:600; cursor:pointer;">${confirmText}</button>
+                </div>
+              </div>`;
+
+            document.body.appendChild(modal);
+          } else {
+            modal.querySelector('#alert-header').innerText = title;
+            modal.querySelector('div:nth-child(2)').innerText = message;
+            modal.querySelector('#alert-confirm').innerText = confirmText;
+            modal.querySelector('#alert-cancel').innerText = cancelText;
+          }
+
+          // Header color by type
+          const header = modal.querySelector('#alert-header');
+          header.style.background = type === 'warning' ? '#ffc107' : type === 'error' ? '#dc3545' : '#0d6efd';
+          header.style.color = type === 'warning' ? '#222' : '#fff';
+
+          modal.style.display = 'flex';
+
+          const confirmBtn = modal.querySelector('#alert-confirm');
+          const cancelBtn = modal.querySelector('#alert-cancel');
+
+          const cleanup = (result) => {
+            modal.style.display = 'none';
+            confirmBtn.onclick = null;
+            cancelBtn.onclick = null;
+            resolve(result);
+          };
+
+          confirmBtn.onclick = () => cleanup(true);
+          cancelBtn.onclick = () => cleanup(false);
+        });
+      }
+    </script>
+
+  </body>
+</html>

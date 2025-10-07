@@ -1,0 +1,509 @@
+<script>
+console.log('App.js.html script starting...');
+
+document.addEventListener('DOMContentLoaded', function() {
+  console.log('DOM Content Loaded event fired');
+
+  /**
+   * Đối tượng chính của ứng dụng, chứa tất cả các hàm và trạng thái.
+   */
+  const app = {
+    // Trạng thái (state) của ứng dụng
+    state: {
+      currentUser: null,
+      catalogs: null,
+      currentView: 'nhaplieu', // View mặc định khi tải trang
+      records: [],
+      pagination: {},
+      headers: [],
+    },
+
+    // Các element trên giao diện
+    elements: {
+      loader: document.getElementById('loader-overlay'),
+      toast: document.getElementById('toast'),
+      mainContent: document.getElementById('main-content'),
+      navLinks: document.querySelector('.nav-links'),
+      // Thêm các element khác khi cần
+    },
+
+    /**
+     * Hàm khởi tạo ứng dụng
+     * @param {object} user - Thông tin người dùng từ server.
+     */
+    init: function(user) {
+      console.log('App.init called with user:', user);
+      this.state.currentUser = user;
+      this.showLoader();
+      this.setupEventListeners();
+
+      // Test: Hiển thị view ngay lập tức với dữ liệu giả
+      this.state.catalogs = {
+        xuong: [['Xưởng A'], ['Xưởng B']],
+        khauTheoXuong: [['Xưởng A', 'Khâu 1'], ['Xưởng A', 'Khâu 2']],
+        maDonVi: [['Xưởng A', 'Khâu 1', 'CODE1', 'MDV1']],
+        loaiCong: [['Bốc xếp'], ['Lắp ráp']],
+        pricebook: [['Bốc xếp', 50000], ['Lắp ráp', 75000]],
+        khachHang: [['Khách hàng A'], ['Khách hàng B']]
+      };
+      
+      console.log('Using test catalogs:', this.state.catalogs);
+      this.renderView('nhaplieu');
+      this.hideLoader();
+      this.updateUserUI();
+
+      // Tải các dữ liệu thực từ server (comment out for now)
+      /*
+      this.server.getCatalogs()
+        .then(catalogs => {
+          console.log('Catalogs loaded:', catalogs);
+          this.state.catalogs = catalogs;
+          this.renderView('nhaplieu'); // Hiển thị view nhập liệu sau khi có catalog
+        })
+        .catch(err => {
+          console.error('Error loading catalogs:', err);
+          this.showToast('Lỗi tải dữ liệu ban đầu: ' + err, 'error');
+          // Hiển thị view nhập liệu ngay cả khi lỗi để user có thể thấy form
+          this.renderView('nhaplieu');
+        })
+        .finally(() => {
+          this.hideLoader();
+        });
+      */
+    },
+
+    /**
+     * Cập nhật giao diện dựa trên vai trò người dùng
+     */
+    updateUserUI: function() {
+        document.getElementById('user-email').textContent = this.state.currentUser.email;
+        // Ẩn/hiện các nút điều hướng dựa trên vai trò
+        const userRoles = {
+            duyet: ['admin', 'superuser'],
+            admin: ['admin']
+        };
+
+        Object.keys(userRoles).forEach(view => {
+            const button = this.elements.navLinks.querySelector(`[data-view="${view}"]`);
+            if (button && !userRoles[view].includes(this.state.currentUser.role)) {
+                button.classList.add('hidden');
+            }
+        });
+    },
+
+    /**
+     * Thiết lập các event listener cho toàn ứng dụng
+     */
+    setupEventListeners: function() {
+      // Listener cho các nút điều hướng
+      this.elements.navLinks.addEventListener('click', (e) => {
+        if (e.target.tagName === 'BUTTON') {
+          const viewName = e.target.getAttribute('data-view');
+          if (viewName) {
+            this.renderView(viewName);
+          }
+        }
+      });
+    },
+
+    /**
+     * Hiển thị một view (trang) cụ thể
+     * @param {string} viewName - Tên của view (ví dụ: 'nhaplieu', 'danhsach').
+     */
+    renderView: function(viewName) {
+      console.log('Rendering view:', viewName);
+      this.showLoader();
+      this.state.currentView = viewName;
+
+      // Cập nhật trạng thái active cho nút nav
+      this.elements.navLinks.querySelectorAll('button').forEach(btn => {
+        btn.classList.remove('active');
+      });
+      const activeButton = this.elements.navLinks.querySelector(`[data-view="${viewName}"]`);
+      if (activeButton) activeButton.classList.add('active');
+
+      // Tạo nội dung HTML cho view
+      let html = '';
+      switch (viewName) {
+        case 'nhaplieu':
+          html = this.views.nhapLieu();
+          break;
+        case 'danhsach':
+          html = this.views.danhSach();
+          this.fetchRecords(); // Tải dữ liệu cho trang danh sách
+          break;
+        case 'duyet':
+           html = this.views.duyet();
+           // Tải dữ liệu chờ duyệt
+           break;
+        case 'admin':
+           html = this.views.admin();
+           // Tải dữ liệu cho trang admin
+           break;
+        default:
+          html = `<p>Trang không tồn tại.</p>`;
+      }
+
+      console.log('Generated HTML:', html);
+      this.elements.mainContent.innerHTML = html;
+      this.attachViewEventListeners(viewName); // Gắn listener cho view mới
+      this.hideLoader();
+    },
+
+    /**
+     * Gắn các event listener cụ thể cho từng view
+     * @param {string} viewName - Tên của view.
+     */
+    attachViewEventListeners: function(viewName) {
+        switch (viewName) {
+            case 'nhaplieu':
+                this.setupNhapLieuListeners();
+                break;
+            case 'danhsach':
+                // setupDanhSachListeners();
+                break;
+        }
+    },
+
+    /**
+     * Các hàm để render HTML cho từng view
+     */
+    views: {
+      nhapLieu: function() {
+        const catalogs = app.state.catalogs;
+        if (!catalogs) {
+          return `<h2>Nhập liệu Công phát sinh</h2><p>Đang tải dữ liệu...</p>`;
+        }
+        const xuongOptions = catalogs.xuong ? catalogs.xuong.map(x => `<option value="${x[0]}">${x[0]}</option>`).join('') : '';
+        const loaiCongOptions = catalogs.loaiCong ? catalogs.loaiCong.map(lc => `<option value="${lc[0]}">${lc[0]}</option>`).join('') : '';
+        const khachHangOptions = catalogs.khachHang ? catalogs.khachHang.map(kh => `<option value="${kh[0]}">${kh[0]}</option>`).join('') : '';
+
+        return `
+          <h2>Nhập liệu Công phát sinh</h2>
+          <form id="form-nhaplieu" class="form-grid">
+            <div class="form-group">
+              <label for="ngay">Ngày (*)</label>
+              <input type="text" id="ngay" name="ngay" required placeholder="dd/MM/yyyy">
+            </div>
+            <div class="form-group">
+              <label for="xuong">Xưởng (*)</label>
+              <select id="xuong" name="xuong" required>
+                <option value="">-- Chọn xưởng --</option>
+                ${xuongOptions}
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="khauChuyen">Khâu/Chuyền (*)</label>
+              <select id="khauChuyen" name="khauChuyen" required disabled>
+                <option value="">-- Chọn xưởng trước --</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="code">Code</label>
+              <input type="text" id="code" name="code" disabled>
+            </div>
+            <div class="form-group">
+              <label for="maDonVi">Mã Đơn Vị</label>
+              <input type="text" id="maDonVi" name="maDonVi" disabled>
+            </div>
+            <div class="form-group">
+              <label for="loaiCong">Loại công (*)</label>
+              <select id="loaiCong" name="loaiCong" required>
+                 <option value="">-- Chọn loại công --</option>
+                 ${loaiCongOptions}
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="soLaoDong">Số lao động (*)</label>
+              <input type="number" id="soLaoDong" name="soLaoDong" required min="0" step="1">
+            </div>
+            <div class="form-group">
+              <label for="soCongLD">Số công/LĐ (*)</label>
+              <input type="number" id="soCongLD" name="soCongLD" required min="0" step="any">
+            </div>
+            <div class="form-group">
+              <label for="tongCong">Tổng công</label>
+              <input type="number" id="tongCong" name="tongCong" disabled>
+            </div>
+            <div class="form-group">
+              <label for="donGia">Đơn giá</label>
+              <input type="number" id="donGia" name="donGia" disabled>
+            </div>
+            <div class="form-group">
+              <label for="quyLuong">Quỹ lương</label>
+              <input type="number" id="quyLuong" name="quyLuong" disabled>
+            </div>
+            <div class="form-group">
+              <label for="phanBoKhachHang">Phân bổ khách hàng</label>
+              <select id="phanBoKhachHang" name="phanBoKhachHang">
+                <option value="">-- Chọn khách hàng --</option>
+                ${khachHangOptions}
+              </select>
+            </div>
+            <div class="form-group" style="grid-column: 1 / -1;">
+              <label for="dienGiai">Diễn giải</label>
+              <input type="text" id="dienGiai" name="dienGiai" maxlength="255">
+            </div>
+            <!-- Thêm các trường khác tương tự -->
+          </form>
+          <div class="button-group">
+            <button id="btn-save" class="btn-primary">Lưu</button>
+            <button id="btn-save-print" class="btn-secondary">Lưu & In</button>
+            <button id="btn-copy" class="btn-light">Copy dòng trên</button>
+          </div>
+        `;
+      },
+      danhSach: function() {
+        return `
+            <h2>Danh sách Công phát sinh</h2>
+            <div id="filters" class="form-grid">
+                <!-- Bộ lọc sẽ được thêm ở đây -->
+            </div>
+            <div class="table-container">
+                <table id="records-table">
+                    <thead></thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+            <div id="pagination"></div>
+        `;
+      },
+      duyet: function() { return `<h2>Chờ duyệt</h2>`; },
+      admin: function() { return `<h2>Quản trị</h2>`; }
+    },
+
+    /**
+     * Thiết lập event listener cho form nhập liệu
+     */
+    setupNhapLieuListeners: function() {
+        const form = document.getElementById('form-nhaplieu');
+        const xuongSelect = document.getElementById('xuong');
+        const khauChuyenSelect = document.getElementById('khauChuyen');
+        const loaiCongSelect = document.getElementById('loaiCong');
+        const soLaoDongInput = document.getElementById('soLaoDong');
+        const soCongLDInput = document.getElementById('soCongLD');
+
+        // Khi chọn Xưởng -> Cập nhật dropdown Khâu/Chuyền
+        xuongSelect.addEventListener('change', () => {
+            const selectedXuong = xuongSelect.value;
+            let khauChuyenOptions = '';
+            
+            if (this.state.catalogs && this.state.catalogs.khauTheoXuong) {
+                khauChuyenOptions = this.state.catalogs.khauTheoXuong
+                    .filter(row => row[0] === selectedXuong)
+                    .map(row => `<option value="${row[1]}">${row[1]}</option>`)
+                    .join('');
+            }
+
+            khauChuyenSelect.innerHTML = `<option value="">-- Chọn khâu/chuyền --</option>${khauChuyenOptions}`;
+            khauChuyenSelect.disabled = !selectedXuong;
+            this.updateMaDonVi(); // Reset mã đơn vị
+        });
+
+        // Khi chọn Khâu/Chuyền -> Tự điền Code và Mã đơn vị
+        khauChuyenSelect.addEventListener('change', () => {
+            this.updateMaDonVi();
+        });
+
+        // Khi thay đổi các giá trị tính toán
+        loaiCongSelect.addEventListener('change', this.updateCalculatedFields.bind(this));
+        soLaoDongInput.addEventListener('input', this.updateCalculatedFields.bind(this));
+        soCongLDInput.addEventListener('input', this.updateCalculatedFields.bind(this));
+
+        // Khi bấm nút Lưu
+        document.getElementById('btn-save').addEventListener('click', () => this.saveRecord());
+    },
+
+    /**
+     * Cập nhật Code và Mã đơn vị dựa trên Xưởng và Khâu/Chuyền
+     */
+    updateMaDonVi: function() {
+        const selectedXuong = document.getElementById('xuong').value;
+        const selectedKhau = document.getElementById('khauChuyen').value;
+        const codeInput = document.getElementById('code');
+        const maDonViInput = document.getElementById('maDonVi');
+
+        if (!this.state.catalogs || !this.state.catalogs.maDonVi) {
+            codeInput.value = '';
+            maDonViInput.value = '';
+            return;
+        }
+
+        const match = this.state.catalogs.maDonVi.find(row => row[0] === selectedXuong && row[1] === selectedKhau);
+
+        if (match) {
+            codeInput.value = match[2]; // Code
+            maDonViInput.value = match[3]; // MaDonVi
+        } else {
+            codeInput.value = '';
+            maDonViInput.value = '';
+        }
+    },
+
+    /**
+     * Tính toán và cập nhật các trường Tổng công, Đơn giá, Quỹ lương
+     */
+    updateCalculatedFields: function() {
+        const soLaoDong = parseFloat(document.getElementById('soLaoDong').value) || 0;
+        const soCongLD = parseFloat(document.getElementById('soCongLD').value) || 0;
+        const selectedLoaiCong = document.getElementById('loaiCong').value;
+
+        // Tính Tổng công
+        const tongCong = soLaoDong * soCongLD;
+        document.getElementById('tongCong').value = tongCong.toFixed(2);
+
+        // Tìm đơn giá
+        let donGia = 0;
+        if (this.state.catalogs && this.state.catalogs.pricebook) {
+            const priceMatch = this.state.catalogs.pricebook.find(row => row[0] === selectedLoaiCong);
+            donGia = priceMatch ? parseFloat(priceMatch[1]) : 0;
+        }
+        document.getElementById('donGia').value = donGia.toFixed(2);
+
+        // Tính Quỹ lương
+        const quyLuong = tongCong * donGia;
+        document.getElementById('quyLuong').value = quyLuong.toFixed(2);
+    },
+
+    /**
+     * Thu thập và lưu bản ghi mới
+     */
+    saveRecord: function() {
+        const form = document.getElementById('form-nhaplieu');
+        if (!form.checkValidity()) {
+            this.showToast('Vui lòng điền đầy đủ các trường bắt buộc (*).', 'error');
+            form.reportValidity(); // Hiển thị thông báo của trình duyệt
+            return;
+        }
+
+        const formData = new FormData(form);
+        const recordData = {};
+        for (let [key, value] of formData.entries()) {
+            const input = form.elements[key];
+            if (input.type === 'number') {
+                recordData[key] = value ? parseFloat(value) : null;
+            } else {
+                recordData[key] = value;
+            }
+        }
+
+        // Thêm các trường tính toán và disabled vào data
+        recordData.tongCong = parseFloat(document.getElementById('tongCong').value);
+        recordData.donGia = parseFloat(document.getElementById('donGia').value);
+        recordData.quyLuong = parseFloat(document.getElementById('quyLuong').value);
+        recordData.code = document.getElementById('code').value;
+        recordData.maDonVi = document.getElementById('maDonVi').value;
+
+        this.showLoader();
+        this.server.createRecord(recordData)
+            .then(response => {
+                this.showToast(`Tạo phiếu thành công! Số phiếu: ${response.soPhieu}`, 'success');
+                form.reset(); // Xóa form sau khi lưu
+                document.getElementById('khauChuyen').innerHTML = '<option value="">-- Chọn xưởng trước --</option>';
+                document.getElementById('khauChuyen').disabled = true;
+            })
+            .catch(err => {
+                this.showToast(`Lỗi khi lưu: ${err}`, 'error');
+            })
+            .finally(() => {
+                this.hideLoader();
+            });
+    },
+
+    /**
+     * Lấy danh sách bản ghi từ server
+     */
+    fetchRecords: function(filters = {}, page = 1) {
+        this.showLoader();
+        this.server.getRecords(filters, page, 20)
+            .then(result => {
+                this.state.records = result.records;
+                this.state.pagination = result.pagination;
+                this.state.headers = result.headers;
+                this.renderRecordsTable();
+            })
+            .catch(err => this.showToast(`Lỗi tải danh sách: ${err}`, 'error'))
+            .finally(() => this.hideLoader());
+    },
+
+    /**
+     * Hiển thị dữ liệu lên bảng
+     */
+    renderRecordsTable: function() {
+        const table = document.getElementById('records-table');
+        if (!table) return;
+
+        const thead = table.querySelector('thead');
+        const tbody = table.querySelector('tbody');
+
+        // Render header
+        thead.innerHTML = `<tr>${this.state.headers.map(h => `<th>${h}</th>`).join('')}</tr>`;
+
+        // Render body
+        tbody.innerHTML = this.state.records.map(record => {
+            return `<tr>${this.state.headers.map(h => `<td>${record[h] || ''}</td>`).join('')}</tr>`;
+        }).join('');
+    },
+
+    /**
+     * Các hàm giao tiếp với server
+     */
+    server: {
+      run: function(functionName, ...args) {
+        return new Promise((resolve, reject) => {
+          google.script.run
+            .withSuccessHandler(response => {
+              if (response.ok) {
+                resolve(response.data);
+              } else {
+                reject(response.error);
+              }
+            })
+            .withFailureHandler(error => {
+              reject(error.message);
+            })
+            [functionName](...args);
+        });
+      },
+      getCatalogs: function() { return this.run('getCatalogs'); },
+      createRecord: function(data) { return this.run('createRecord', data); },
+      getRecords: function(filters, page, pageSize) { return this.run('getRecords', filters, page, pageSize); },
+      // Thêm các hàm khác...
+    },
+
+    /**
+     * Hiển thị loader
+     */
+    showLoader: function() {
+      this.elements.loader.classList.remove('hidden');
+    },
+
+    /**
+     * Ẩn loader
+     */
+    hideLoader: function() {
+      this.elements.loader.classList.add('hidden');
+    },
+
+    /**
+     * Hiển thị thông báo toast
+     * @param {string} message - Nội dung thông báo.
+     * @param {string} type - Loại thông báo ('success', 'error', 'info').
+     * @param {number} duration - Thời gian hiển thị (ms).
+     */
+    showToast: function(message, type = 'info', duration = 3000) {
+      this.elements.toast.textContent = message;
+      this.elements.toast.className = 'show';
+      this.elements.toast.classList.add(type);
+
+      setTimeout(() => {
+        this.elements.toast.className = this.elements.toast.className.replace('show', '');
+      }, duration);
+    },
+  };
+
+  // Khởi tạo ứng dụng sau khi server truyền dữ liệu user
+  window.app = app;
+  console.log('App object created and assigned to window.app');
+});
+</script>

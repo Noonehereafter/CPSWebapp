@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Roboto:wght@400;700&display=swap');
+
+    body {
+      font-family: 'Roboto', Arial, sans-serif;
+      margin: 0;
+      width: 148mm; /* A5 width */
+      height: 210mm; /* A5 height */
+      box-sizing: border-box;
+      padding: 10mm;
+    }
+
+    .print-container {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .header {
+      text-align: center;
+      margin-bottom: 10px;
+    }
+    .header h1 {
+      font-size: 16pt;
+      font-weight: bold;
+      margin: 0;
+      padding: 0;
+    }
+    .header p {
+      font-size: 10pt;
+      margin: 2px 0;
+    }
+    .so-phieu {
+        text-align: right;
+        font-size: 10pt;
+    }
+
+    .content {
+      flex-grow: 1;
+      font-size: 11pt;
+    }
+    .content table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 10px;
+    }
+    .content td {
+      padding: 4px;
+      vertical-align: top;
+    }
+    .content .label {
+      font-weight: bold;
+      width: 120px;
+    }
+    .content .value {
+        border-bottom: 1px dotted #333;
+    }
+
+    .footer {
+      margin-top: 20px;
+    }
+    .ngay-thang {
+        text-align: right;
+        font-style: italic;
+        font-size: 10pt;
+        margin-bottom: 10px;
+    }
+    .signatures {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      grid-template-rows: 1fr 1fr;
+      gap: 15px 10px;
+      text-align: center;
+      font-size: 9pt;
+      font-weight: bold;
+    }
+    .signature-box {
+        padding-top: 5px;
+    }
+    .signature-box p {
+        margin: 0;
+        padding: 0;
+        margin-top: 40px; /* Space for signature */
+    }
+
+    @media print {
+      body {
+        margin: 0;
+        padding: 0;
+      }
+      @page {
+        size: A5;
+        margin: 10mm;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- Vòng lặp để in nhiều phiếu trên các trang khác nhau -->
+  <? for (let i = 0; i < records.length; i++) { ?>
+    <? const record = records[i]; ?>
+    <div class="print-container" style="<?= i < records.length - 1 ? 'page-break-after: always;' : '' ?>">
+
+      <div class="header">
+        <h1>PHIẾU BÁO CÔNG TÍNH LƯƠNG</h1>
+        <p>(Công phát sinh)</p>
+        <div class="so-phieu">Số phiếu: <strong><?= record['Số phiếu'] ?></strong></div>
+      </div>
+
+      <div class="content">
+        <table>
+          <tr>
+            <td class="label">Ngày:</td>
+            <td class="value"><?= record['Ngày'] ?></td>
+          </tr>
+          <tr>
+            <td class="label">Xưởng:</td>
+            <td class="value"><?= record['Xưởng'] ?></td>
+          </tr>
+          <tr>
+            <td class="label">Khâu/Chuyền:</td>
+            <td class="value"><?= record['Khâu/Chuyền'] ?></td>
+          </tr>
+           <tr>
+            <td class="label">Loại công:</td>
+            <td class="value"><?= record['Loại công'] ?></td>
+          </tr>
+          <tr>
+            <td class="label">Tổng công:</td>
+            <td class="value"><?= record['Tổng công'] ?></td>
+          </tr>
+           <tr>
+            <td class="label">Quỹ lương:</td>
+            <td class="value"><?= record['Quỹ lương'] ? record['Quỹ lương'].toLocaleString('vi-VN') + ' VNĐ' : '' ?></td>
+          </tr>
+          <tr>
+            <td class="label" style="vertical-align: top;">Diễn giải:</td>
+            <td class="value" style="min-height: 40px;"><?= record['Diễn giải'] ?></td>
+          </tr>
+        </table>
+      </div>
+
+      <div class="footer">
+        <div class="ngay-thang">
+          Ngày ..... tháng ..... năm .....
+        </div>
+        <div class="signatures">
+          <div class="signature-box">
+            BQĐ Xưởng nhận CPS
+            <p>(Ký, ghi rõ họ tên)</p>
+          </div>
+          <div class="signature-box">
+            BQĐ Xưởng trừ CPS
+            <p>(Ký, ghi rõ họ tên)</p>
+          </div>
+          <div class="signature-box">
+            Ban Cải Tiến
+            <p>(Ký, ghi rõ họ tên)</p>
+          </div>
+          <div class="signature-box">
+            Khối Sản xuất
+            <p>(Ký, ghi rõ họ tên)</p>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  <? } ?>
+
+  <script>
+    // Xử lý dữ liệu từ sessionStorage
+    document.addEventListener('DOMContentLoaded', function() {
+      console.log('PrintA5.html loaded');
+      
+      try {
+        // Lấy dữ liệu từ sessionStorage
+        const printData = sessionStorage.getItem('printData');
+        console.log('Print data from sessionStorage:', printData);
+        
+        if (printData) {
+          const data = JSON.parse(printData);
+          console.log('Parsed print data:', data);
+          
+          // Hiển thị dữ liệu
+          displayPrintData(data);
+        } else {
+          console.log('No print data found in sessionStorage');
+          // Hiển thị thông báo lỗi
+          document.body.innerHTML = `
+            <div style="text-align: center; padding: 50px; font-family: Arial, sans-serif;">
+              <h2>Không có dữ liệu để in</h2>
+              <p>Vui lòng quay lại trang chính và chọn dữ liệu cần in.</p>
+              <button onclick="window.close()" style="padding: 10px 20px; background: #0066cc; color: white; border: none; border-radius: 5px; cursor: pointer;">
+                Đóng cửa sổ
+              </button>
+            </div>
+          `;
+        }
+      } catch (error) {
+        console.error('Error processing print data:', error);
+        document.body.innerHTML = `
+          <div style="text-align: center; padding: 50px; font-family: Arial, sans-serif;">
+            <h2>Lỗi xử lý dữ liệu</h2>
+            <p>Không thể xử lý dữ liệu in: ${error.message}</p>
+            <button onclick="window.close()" style="padding: 10px 20px; background: #cc0000; color: white; border: none; border-radius: 5px; cursor: pointer;">
+              Đóng cửa sổ
+            </button>
+          </div>
+        `;
+      }
+    });
+
+    function displayPrintData(data) {
+      console.log('Displaying print data:', data);
+      
+      if (!data.records || data.records.length === 0) {
+        document.body.innerHTML = `
+          <div style="text-align: center; padding: 50px; font-family: Arial, sans-serif;">
+            <h2>Không có dữ liệu để in</h2>
+            <p>Không tìm thấy bản ghi nào để in.</p>
+            <button onclick="window.close()" style="padding: 10px 20px; background: #0066cc; color: white; border: none; border-radius: 5px; cursor: pointer;">
+              Đóng cửa sổ
+            </button>
+          </div>
+        `;
+        return;
+      }
+
+      // Tạo nội dung in
+      let printContent = '';
+      
+      data.records.forEach((record, index) => {
+        printContent += `
+          <div class="print-container">
+            <div class="header">
+              <h1>PHIẾU CÔNG PHÁT SINH</h1>
+              <p>Cụm nhà máy Biên Hòa</p>
+              <div class="so-phieu">Số phiếu: ${record['Số phiếu'] || 'N/A'}</div>
+            </div>
+            
+            <div class="content">
+              <table>
+                <tr>
+                  <td><strong>Ngày:</strong></td>
+                  <td>${record['Ngày'] || 'N/A'}</td>
+                  <td><strong>Xưởng:</strong></td>
+                  <td>${record['Xưởng'] || 'N/A'}</td>
+                </tr>
+                <tr>
+                  <td><strong>Khâu/Chuyền:</strong></td>
+                  <td>${record['Khâu/Chuyền'] || 'N/A'}</td>
+                  <td><strong>Loại công:</strong></td>
+                  <td>${record['Loại công'] || 'N/A'}</td>
+                </tr>
+                <tr>
+                  <td><strong>Số lao động:</strong></td>
+                  <td>${record['Số lao động'] || 'N/A'}</td>
+                  <td><strong>Số công/LĐ:</strong></td>
+                  <td>${record['Số công/LĐ'] || 'N/A'}</td>
+                </tr>
+                <tr>
+                  <td><strong>Tổng công:</strong></td>
+                  <td>${record['Tổng công'] || 'N/A'}</td>
+                  <td><strong>Đơn giá:</strong></td>
+                  <td>${record['Đơn giá'] || 'N/A'}</td>
+                </tr>
+                <tr>
+                  <td><strong>Quỹ lương:</strong></td>
+                  <td>${record['Quỹ lương'] || 'N/A'}</td>
+                  <td><strong>Khấu trừ:</strong></td>
+                  <td>${record['Khấu trừ'] || 'N/A'}</td>
+                </tr>
+              </table>
+              
+              <div class="work-description">
+                <strong>Công việc phát sinh:</strong><br>
+                ${record['Công việc phát sinh'] || 'N/A'}
+              </div>
+              
+              <div class="explanation">
+                <strong>Diễn giải:</strong><br>
+                ${record['Diễn giải'] || 'N/A'}
+              </div>
+            </div>
+            
+            <div class="signatures">
+              <div class="signature-box">
+                BQĐ Xưởng nhận CPS
+                <p>(Ký, ghi rõ họ tên)</p>
+              </div>
+              <div class="signature-box">
+                BQĐ Xưởng trừ CPS
+                <p>(Ký, ghi rõ họ tên)</p>
+              </div>
+              <div class="signature-box">
+                Ban Cải Tiến
+                <p>(Ký, ghi rõ họ tên)</p>
+              </div>
+              <div class="signature-box">
+                Khối Sản xuất
+                <p>(Ký, ghi rõ họ tên)</p>
+              </div>
+            </div>
+          </div>
+        `;
+        
+        // Thêm page break nếu không phải bản ghi cuối
+        if (index < data.records.length - 1) {
+          printContent += '<div style="page-break-after: always;"></div>';
+        }
+      });
+
+      // Cập nhật nội dung
+      document.body.innerHTML = printContent;
+      
+      // Tự động in sau 1 giây
+      setTimeout(() => {
+        window.print();
+      }, 1000);
+    }
+  </script>
+</body>
+</html>
